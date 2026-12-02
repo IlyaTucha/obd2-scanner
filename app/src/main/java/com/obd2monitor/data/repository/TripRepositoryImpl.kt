@@ -30,13 +30,17 @@ class TripRepositoryImpl @Inject constructor(
      *  секунду, искать номер в БД на каждый замер незачем. */
     private val tripNos = ConcurrentHashMap<String, Long>()
 
-    override fun observeTrips(): Flow<List<Trip>> = dao.observeAll().map { it.map { e -> e.toDomain() } }
+    override fun observeTrips(): Flow<List<Trip>> = dao.observeAll().map { trips ->
+        trips.mapIndexed { index, trip -> trip.toDomain(displayNumber = trips.size - index) }
+    }
 
     override fun observeFuelTotals(profileId: String): Flow<List<TripFuelRow>> = dao.observeFuelTotals(profileId)
     override fun observeActiveTrip(): Flow<Trip?> = dao.observeActive().map { it?.toDomain() }
     override suspend fun getActiveTripOnce(): Trip? = dao.getActiveOnce()?.toDomain()
     override suspend fun lastReadingTimestamp(tripId: String): Long? = dao.lastReadingTimestamp(tripId)
-    override suspend fun getTrip(id: String): Trip? = dao.getById(id)?.toDomain()
+    override suspend fun getTrip(id: String): Trip? = dao.getNumberedById(id)?.let {
+        it.trip.toDomain(displayNumber = it.displayNumber)
+    }
 
     override suspend fun addPausedMs(tripId: String, deltaMs: Long) {
         if (deltaMs <= 0L) return

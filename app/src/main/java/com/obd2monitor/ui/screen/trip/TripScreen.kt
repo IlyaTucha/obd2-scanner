@@ -632,6 +632,7 @@ fun TripHistoryScreen(
 @Composable
 private fun TripHistoryCard(trip: Trip, onClick: () -> Unit, onDelete: () -> Unit) {
     val date = SimpleDateFormat("dd MMM yyyy · HH:mm", Locale.getDefault()).format(Date(trip.startTime))
+    val dateWithNumber = trip.displayNumber?.let { "$date · №$it" } ?: date
     Row(
         Modifier
             .fillMaxWidth()
@@ -642,7 +643,10 @@ private fun TripHistoryCard(trip: Trip, onClick: () -> Unit, onDelete: () -> Uni
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(if (trip.isActive) "$date · идёт запись" else date, style = MaterialTheme.typography.titleMedium)
+            Text(
+                if (trip.isActive) "$dateWithNumber · идёт запись" else dateWithNumber,
+                style = MaterialTheme.typography.titleMedium,
+            )
             if (trip.pausedMs >= 1000L) {
                 Text(
                     "В пути ${formatHms(trip.activeMs)} · на паузе ${formatHms(trip.pausedMs)}",

@@ -1,6 +1,7 @@
 package com.obd2monitor.data.database
 
 import androidx.room.Dao
+import androidx.room.Embedded
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
@@ -9,9 +10,14 @@ import com.obd2monitor.domain.model.TripFuelRow
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
+data class NumberedTrip(
+    @Embedded val trip: TripEntity,
+    val displayNumber: Int,
+)
+
 @Dao
 interface TripDao {
-    @Query("SELECT * FROM trips ORDER BY startTime DESC")
+    @Query("SELECT * FROM trips ORDER BY startTime DESC, no DESC")
     fun observeAll(): Flow<List<TripEntity>>
 
     /** Снимок всех поездок без подписки — для экспорта в JSON. */
@@ -35,6 +41,18 @@ interface TripDao {
 
     @Query("SELECT * FROM trips WHERE id = :id")
     suspend fun getById(id: String): TripEntity?
+
+    @Query(
+        """
+        SELECT t.*, (
+            SELECT COUNT(*) FROM trips earlier
+            WHERE earlier.startTime < t.startTime
+                OR (earlier.startTime = t.startTime AND earlier.no <= t.no)
+        ) AS displayNumber
+        FROM trips t WHERE t.id = :id
+        """
+    )
+    suspend fun getNumberedById(id: String): NumberedTrip?
 
     /** Инкрементируем накопленную паузу. Атомарно — TripController может вызывать
      *  параллельно с обычными update'ами. */

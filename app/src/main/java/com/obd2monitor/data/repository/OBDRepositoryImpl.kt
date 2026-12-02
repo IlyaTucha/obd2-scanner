@@ -1,10 +1,13 @@
 package com.obd2monitor.data.repository
 
+import android.os.SystemClock
 import com.obd2monitor.data.bluetooth.BluetoothObdConnection
 import com.obd2monitor.data.bluetooth.ELM327Protocol
 import com.obd2monitor.data.obd.FuelCalculator
+import com.obd2monitor.data.obd.GpsSpeedReference
 import com.obd2monitor.data.obd.OBDCommand
 import com.obd2monitor.data.obd.OBDParser
+import com.obd2monitor.data.obd.ObdSpeedFilter
 import com.obd2monitor.data.obd.PIDRepository
 import com.obd2monitor.data.preferences.UserPreferences
 import com.obd2monitor.domain.model.ConnectionState
@@ -48,6 +51,7 @@ class OBDRepositoryImpl @Inject constructor(
     private val vehicleRepo: VehicleProfileRepository,
     private val dtcRepo: DTCRepository,
     private val prefs: UserPreferences,
+    private val gpsSpeedReference: GpsSpeedReference,
 ) : OBDRepository {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -60,11 +64,7 @@ class OBDRepositoryImpl @Inject constructor(
     private var connectJob: Job? = null
     private var connectAddress: String? = null
 
-    // Антиспайк скорости (см. sanitizeSpeed). Поля защищены ioMutex —
-    // readSnapshot/startPolling всегда работают под ним или последовательно.
-    private var speedAccepted: Int? = null
-    private var speedAcceptedAt: Long = 0L
-    private var speedPending: Int? = null
+    private val speedFilter = ObdSpeedFilter()
 
     // Последний полный снимок — нужен чтобы "медленные" PID не обнулялись между
     // быстрыми циклами. Каждый fast-цикл копируем сюда обновлённые горячие PID,
@@ -96,57 +96,6 @@ class OBDRepositoryImpl @Inject constructor(
         /** Mode 03/07/0A на K-line и при нескольких ЭБУ отвечают дольше обычного PID. */
         const val DTC_READ_TIMEOUT_MS = 8_000L
 
-        // ── Антиспайк скорости ──
-        /** Максимальное физически правдоподобное изменение скорости, км/ч за секунду.
-         *  ~1g экстренного торможения ≈ 35 км/ч/с; разгон у Accent втрое меньше. */
-        const val MAX_SPEED_DELTA_KMH_PER_S = 35f
-        /** Нижний пол окна при очень частом опросе — чтобы не резать честные значения. */
-        const val MIN_SPEED_DELTA_KMH = 10f
-        /** Два подряд «выброса», расходящихся не более чем на столько, — это не выброс,
-         *  а реальное резкое изменение: принимаем. */
-        const val SPEED_CONFIRM_TOLERANCE_KMH = 20
-        /** Выше этого — заведомый мусор с шины (0xFF=255 режется ещё в парсере). */
-        const val MAX_PLAUSIBLE_SPEED_KMH = 220
-    }
-
-    /**
-     * Фильтр одиночных пиков скорости («190 или 255 км/ч на ровном месте»).
-     * ELM-клоны изредка отдают мусорный байт (рассинхрон буфера после таймаута,
-     * потерянный байт на ISO9141/KWP), который проходит парсер как валидный ответ
-     * `41 0D BE` → в истории и на графике вырастает пик.
-     *
-     * Правило: значение принимается, если оно достижимо от последнего принятого
-     * (≤ MAX_SPEED_DELTA_KMH_PER_S × прошедшее время), ИНАЧЕ — откладывается и
-     * принимается только если СЛЕДУЮЩИЙ снимок его подтвердит (±CONFIRM_TOLERANCE).
-     * Честное резкое изменение проходит с лагом в один цикл (~0.3–0.5 c), одиночный
-     * мусорный байт — никогда. Первое значение сессии тоже требует подтверждения:
-     * мусор любит проскакивать именно в начале, пока шина «шумит» после init.
-     * Пока выброс не подтверждён, наружу отдаётся последнее принятое значение.
-     */
-    private fun sanitizeSpeed(raw: Int?): Int? {
-        val v = raw ?: return null
-        val now = System.currentTimeMillis()
-        if (v > MAX_PLAUSIBLE_SPEED_KMH) return speedAccepted
-        fun accept(): Int { speedAccepted = v; speedAcceptedAt = now; speedPending = null; return v }
-        val pending = speedPending
-        val confirmed = pending != null && kotlin.math.abs(v - pending) <= SPEED_CONFIRM_TOLERANCE_KMH
-        val last = speedAccepted ?: return if (confirmed) accept() else { speedPending = v; null }
-        // Окно растёт с паузой между принятыми значениями: после разрыва связи
-        // первое же значение пройдёт без подтверждения.
-        val dtS = ((now - speedAcceptedAt) / 1000f).coerceAtLeast(0.05f)
-        val maxDelta = (MAX_SPEED_DELTA_KMH_PER_S * dtS).coerceAtLeast(MIN_SPEED_DELTA_KMH)
-        if (kotlin.math.abs(v - last) <= maxDelta) return accept()
-        // Сбой старшего бита: 17 км/ч приходит как 0x91 = 145, и так несколько секунд
-        // подряд — подтверждение такой выброс не отсеивает. Если без старшего бита
-        // значение достижимо, а с ним нет, — это та же скорость с битой единицей.
-        val masked = v and 0x7F
-        if (v > 0x7F && kotlin.math.abs(masked - last) <= maxDelta) {
-            speedAccepted = masked; speedAcceptedAt = now; speedPending = null
-            return masked
-        }
-        if (confirmed) return accept()
-        speedPending = v
-        return last
     }
 
     override val connectionStatus: StateFlow<ConnectionStatus> get() = _status.asStateFlow()
@@ -378,7 +327,7 @@ class OBDRepositoryImpl @Inject constructor(
             delay(1200L)
             pids.clear()
             synchronized(cacheLock) { lastSnapshot = OBDData() }
-            speedAccepted = null; speedPending = null
+            speedFilter.reset()
         }
     }
 
@@ -405,7 +354,7 @@ class OBDRepositoryImpl @Inject constructor(
             // Обнуляем кэш на старте опроса, чтобы старые значения с прошлого подключения
             // не «протекали» в новый снимок.
             synchronized(cacheLock) { lastSnapshot = OBDData() }
-            speedAccepted = null; speedPending = null
+            speedFilter.reset()
             probeSingleResponse()
             while (isActive) {
                 val snapshot = readSnapshot(
@@ -493,7 +442,7 @@ class OBDRepositoryImpl @Inject constructor(
                                     delay(1200L)
                                     pids.clear()
                                     synchronized(cacheLock) { lastSnapshot = OBDData() }
-                                    speedAccepted = null; speedPending = null
+                                    speedFilter.reset()
                                     bt.connect(addr)
                                     _status.value = _status.value.copy(state = ConnectionState.INITIALIZING)
                                     val res = elm.initialize(preferredProtocol = activeProfile?.obdProtocol)
@@ -578,7 +527,8 @@ class OBDRepositoryImpl @Inject constructor(
         val cached = synchronized(cacheLock) { lastSnapshot }
 
         // ── HOT TIER (каждый цикл) ────────────────────────────────────────────
-        val speed = sanitizeSpeed(ifSupported("0D") { OBDParser.parseSpeed(bt.sendRaw(pid(OBDCommand.SPEED.command))) })
+        val rawSpeed = ifSupported("0D") { OBDParser.parseSpeed(bt.sendRaw(pid(OBDCommand.SPEED.command))) }
+        val speed = speedFilter.filter(rawSpeed, SystemClock.elapsedRealtime(), gpsSpeedReference.fix)
         val rpm = ifSupported("0C") { OBDParser.parseRpm(bt.sendRaw(pid(OBDCommand.RPM.command))) }
         val throttle = ifSupported("11") { OBDParser.parseThrottle(bt.sendRaw(pid(OBDCommand.THROTTLE.command))) }
         val load = ifSupported("04") { OBDParser.parseEngineLoad(bt.sendRaw(pid(OBDCommand.ENGINE_LOAD.command))) }
@@ -623,7 +573,7 @@ class OBDRepositoryImpl @Inject constructor(
                 FuelCalculator.fromMAP(mapKpa.toFloat(), rpm.toFloat(), intake.toFloat(), displacementL, fuel)
             else -> null
         }
-        val lPer100 = instantLh?.let { FuelCalculator.toLPer100Km(it, speed?.toFloat() ?: 0f) }
+        val lPer100 = instantLh?.let { FuelCalculator.toLPer100Km(it, speed ?: 0f) }
 
         // ── Расчётные метрики ────────────────────────────────────────────────
         // Мощность: предпочитаем MAF (физика), иначе load% × maxPower (приближение).
@@ -661,7 +611,7 @@ class OBDRepositoryImpl @Inject constructor(
             (throttle != null && throttle < 5f)
 
         val snapshot = OBDData(
-            speedKmh = speed?.toFloat(),
+            speedKmh = speed,
             rpm = rpm,
             coolantTempC = coolant,
             intakeTempC = intake,

@@ -68,7 +68,7 @@ fun VehicleProfile.toEntity(active: Boolean = false): VehicleProfileEntity = Veh
     licensePlate = licensePlate,
 )
 
-fun TripEntity.toDomain(): Trip = Trip(
+fun TripEntity.toDomain(displayNumber: Int? = null): Trip = Trip(
     id = id,
     vehicleProfileId = vehicleProfileId,
     startTime = startTime,
@@ -83,6 +83,7 @@ fun TripEntity.toDomain(): Trip = Trip(
     routePoints = runCatching { json.decodeFromString<List<GeoPoint>>(routePointsJson) }
         .getOrDefault(emptyList()),
     pausedMs = pausedMs,
+    displayNumber = displayNumber,
 )
 
 fun Trip.toEntity(): TripEntity = TripEntity(

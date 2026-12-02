@@ -12,6 +12,7 @@ import android.location.Location
 import android.os.Build
 import android.os.IBinder
 import android.os.Looper
+import com.obd2monitor.data.obd.GpsSpeedReference
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -64,6 +65,7 @@ class TripForegroundService : Service() {
     @Inject lateinit var controller: TripController
     @Inject lateinit var tracker: ActiveTripTracker
     @Inject lateinit var sessions: AutoSessionManager
+    @Inject lateinit var gpsSpeedReference: GpsSpeedReference
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var writerJob: Job? = null
@@ -110,6 +112,13 @@ class TripForegroundService : Service() {
             if (!accuracyOk) return
             gpsSpeedKmh = speedOf(loc)
             gpsSpeedAt = now
+            if (loc.hasSpeed() && loc.hasSpeedAccuracy()) {
+                gpsSpeedReference.fix = GpsSpeedReference.Fix(
+                    speedKmh = loc.speed * 3.6f,
+                    accuracyMps = loc.speedAccuracyMetersPerSecond,
+                    elapsedMs = loc.elapsedRealtimeNanos / 1_000_000L,
+                )
+            }
             prevFix = loc
             controller.onGpsFix(now)
             val prev = lastLocation
@@ -288,7 +297,7 @@ class TripForegroundService : Service() {
                     val reading = OBDReading(
                         tripId = tripId,
                         timestamp = now,
-                        // Скорость ЭБУ точнее на малых скоростях; GPS — запасной источник.
+                        // Снимок ЭБУ уже проверен по GPS; при отсутствии PID берём скорость с телефона.
                         speedKmh = obd.speedKmh ?: gpsSpeed,
                         rpm = (obd.rpm ?: 0).toFloat(),
                         coolantTempC = (obd.coolantTempC ?: 0).toFloat(),
@@ -477,6 +486,7 @@ class TripForegroundService : Service() {
         prevFix = null
         gpsSpeedKmh = 0f
         gpsSpeedAt = 0L
+        gpsSpeedReference.fix = null
         stationarySince = null
         gpsSubscribed = false
     }
