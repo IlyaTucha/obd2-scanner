@@ -20,6 +20,8 @@ data class Trip(
     val routePoints: List<GeoPoint>,
     /** Накопленное время на паузе, мс (см. TripEntity.pausedMs). */
     val pausedMs: Long = 0L,
+    /** Порядковый номер в истории, начиная с самой ранней поездки. */
+    val displayNumber: Int? = null,
 ) {
     /** Общее время от старта до завершения (или до «сейчас», если активна). */
     val durationMs: Long get() = (endTime ?: System.currentTimeMillis()) - startTime

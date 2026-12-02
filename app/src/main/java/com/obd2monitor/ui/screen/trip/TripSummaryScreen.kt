@@ -117,6 +117,7 @@ fun TripSummaryScreen(
         val df = SimpleDateFormat("dd MMMM yyyy · HH:mm", Locale.getDefault())
         val tf = SimpleDateFormat("HH:mm", Locale.getDefault())
         val period = "${df.format(Date(trip.startTime))} — ${trip.endTime?.let { tf.format(Date(it)) } ?: "сейчас"}"
+        val periodWithNumber = trip.displayNumber?.let { "$period · №$it" } ?: period
         // Подробная разбивка времени: «всего» = startTime → endTime, «на паузе» —
         // накоплено TripController'ом, «в пути» = всего − пауза. Без разбивки один
         // trip.durationMs (всего) вводил бы в заблуждение, если поездка долго стояла
@@ -127,7 +128,7 @@ fun TripSummaryScreen(
             modifier = Modifier.widthIn(max = MaxContentWidth).fillMaxWidth().padding(horizontal = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(period, color = ColorTextSecondary, style = MaterialTheme.typography.bodyMedium)
+            Text(periodWithNumber, color = ColorTextSecondary, style = MaterialTheme.typography.bodyMedium)
             Text(timeBreakdown, color = ColorTextSecondary, style = MaterialTheme.typography.bodySmall)
 
             // Маршрут
