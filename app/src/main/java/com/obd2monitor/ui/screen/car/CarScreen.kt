@@ -53,6 +53,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.input.ImeAction
@@ -638,6 +640,11 @@ private fun MaintenanceRow(
         MaintenanceStatus.Urgency.OVERDUE -> "просрочено ${-st.remainingKm} км"
         else -> "через ${st.remainingKm} км"
     }
+    val drivenText = if (st.currentOdoKm > 0 && st.currentOdoKm >= st.entry.odometerKm) {
+        "${st.currentOdoKm - st.entry.odometerKm} км"
+    } else {
+        "—"
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -662,7 +669,16 @@ private fun MaintenanceRow(
                 style = MaterialTheme.typography.labelSmall,
                 color = ColorTextSecondary,
             )
-            Text(statusText, style = MaterialTheme.typography.labelSmall, color = color)
+            Text(
+                buildAnnotatedString {
+                    append(statusText)
+                    withStyle(SpanStyle(color = ColorTextSecondary)) {
+                        append(" · проехали $drivenText")
+                    }
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = color,
+            )
         }
     }
 }
