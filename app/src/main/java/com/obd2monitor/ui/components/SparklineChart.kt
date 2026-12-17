@@ -63,3 +63,39 @@ fun SparklineChart(
         drawPath(path, color = color, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round))
     }
 }
+
+/** Мини-график без осей. Постоянное значение проходит по центру. */
+@Composable
+fun CompactTrend(
+    values: List<Float>,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier.height(20.dp)) {
+        if (values.size < 2) return@Canvas
+        val minV = values.min()
+        val maxV = values.max()
+        val range = (maxV - minV).coerceAtLeast(0.001f)
+        val midpoint = minV + (maxV - minV) / 2f
+        val plotHeight = (size.height - 4.dp.toPx()).coerceAtLeast(0f)
+        val stepX = size.width / (values.size - 1f)
+        val path = Path()
+        values.forEachIndexed { i, v ->
+            val x = i * stepX
+            val y = size.height / 2f - (v - midpoint) / range * plotHeight
+            if (i == 0) {
+                path.moveTo(x, y)
+            } else {
+                path.lineTo(x, y)
+            }
+        }
+        val area = Path().apply {
+            addPath(path)
+            lineTo(size.width, size.height)
+            lineTo(0f, size.height)
+            close()
+        }
+        drawPath(area, brush = Brush.verticalGradient(listOf(color.copy(alpha = 0.18f), Color.Transparent)))
+        drawPath(path, color = color.copy(alpha = 0.75f), style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round))
+    }
+}

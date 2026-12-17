@@ -1,11 +1,23 @@
 package com.obd2monitor.ui.screen.settings
 
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.ui.graphics.Color
+import com.obd2monitor.domain.model.InterfaceStyle
+import com.obd2monitor.ui.components.ListDivider
+import com.obd2monitor.ui.theme.LocalInterfaceStyle
+import com.obd2monitor.ui.theme.actionShape
+import com.obd2monitor.ui.theme.isListInterface
+import com.obd2monitor.ui.theme.panelShape
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,7 +28,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -28,6 +39,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,6 +59,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
@@ -69,6 +82,7 @@ import com.obd2monitor.ui.theme.ColorCard
 import com.obd2monitor.ui.theme.ColorNeutral
 import com.obd2monitor.ui.theme.ColorPrimary
 import com.obd2monitor.ui.theme.ColorTextSecondary
+import com.obd2monitor.ui.theme.ListCornerShape
 
 @Composable
 fun SettingsScreen(
@@ -175,6 +189,32 @@ fun SettingsScreen(
             showMenu = showBackupMenu,
             onDismissMenu = onDismissBackupMenu,
         )
+        InterfaceSelector(onSelect = viewModel::setInterfaceStyle)
+    }
+}
+
+@Composable
+@OptIn(ExperimentalMaterial3Api::class)
+private fun InterfaceSelector(onSelect: (InterfaceStyle) -> Unit) {
+    val selected = LocalInterfaceStyle.current
+    val options = listOf(InterfaceStyle.TILES to "1 · Плиточный", InterfaceStyle.LIST to "2 · Списочный")
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        SectionTitle("Интерфейс")
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            options.forEachIndexed { index, (style, label) ->
+                SegmentedButton(
+                    selected = selected == style,
+                    onClick = { if (selected != style) onSelect(style) },
+                    shape = SegmentedButtonDefaults.itemShape(index, options.size, baseShape = ListCornerShape),
+                    colors = SegmentedButtonDefaults.colors(
+                        activeContainerColor = Color(0xFF424242),
+                        activeContentColor = Color.White,
+                        inactiveContainerColor = ColorCard,
+                    ),
+                    label = { Text(label) },
+                )
+            }
+        }
     }
 }
 
@@ -275,9 +315,10 @@ private fun CollapsibleCard(
     onToggle: () -> Unit,
     content: @Composable () -> Unit,
 ) {
+    val list = isListInterface
     Card(
-        colors = CardDefaults.cardColors(containerColor = ColorCard),
-        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = if (list) Color.Transparent else ColorCard),
+        shape = panelShape(),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column {
@@ -285,7 +326,7 @@ private fun CollapsibleCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(onClick = onToggle)
-                    .padding(horizontal = 14.dp, vertical = 14.dp),
+                    .padding(horizontal = if (list) 4.dp else 14.dp, vertical = if (list) 9.dp else 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
@@ -313,6 +354,7 @@ private fun CollapsibleCard(
                     content()
                 }
             }
+            if (list) ListDivider()
         }
     }
 }
@@ -341,7 +383,7 @@ private fun ConnectionBody(
                 style = MaterialTheme.typography.bodyMedium,
             )
             // Отключение — крестиком в строке адаптера, здесь только обновление списка.
-            OutlinedButton(onClick = onRefresh) { Text("Обновить") }
+            OutlinedButton(shape = actionShape(), onClick = onRefresh) { Text("Обновить") }
         }
         Spacer(Modifier.height(8.dp))
         HorizontalDivider(color = ColorTextSecondary.copy(alpha = 0.2f))
@@ -459,7 +501,7 @@ private fun DisconnectButton(contentDescription: String, onClick: () -> Unit) {
 private fun EcuSection(info: EcuInfo?, loading: Boolean, onRefresh: () -> Unit) {
     Card(
         colors = CardDefaults.cardColors(containerColor = ColorCard),
-        shape = RoundedCornerShape(16.dp),
+        shape = panelShape(),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -472,7 +514,7 @@ private fun EcuSection(info: EcuInfo?, loading: Boolean, onRefresh: () -> Unit) 
                     color = ColorTextSecondary,
                     style = MaterialTheme.typography.bodySmall,
                 )
-                OutlinedButton(onClick = onRefresh) { Text("Повторить") }
+                OutlinedButton(shape = actionShape(), onClick = onRefresh) { Text("Повторить") }
             } else {
                 EcuRow("VIN", info.vin ?: "не передаётся")
                 EcuRow("Блок управления", info.ecuName ?: "не передаётся")
@@ -485,7 +527,7 @@ private fun EcuSection(info: EcuInfo?, loading: Boolean, onRefresh: () -> Unit) 
                     else "${info.supportedPids.size}: ${info.supportedPids.joinToString(", ")}",
                 )
                 Spacer(Modifier.height(4.dp))
-                OutlinedButton(onClick = onRefresh) {
+                OutlinedButton(shape = actionShape(), onClick = onRefresh) {
                     Text(if (loading) "Обновление…" else "Обновить")
                 }
             }
@@ -516,25 +558,23 @@ private fun VehicleProfilesBody(
     active: VehicleProfile?,
     onSelect: (String) -> Unit,
 ) {
-    Column {
+    Column(Modifier.selectableGroup()) {
         profiles.forEach { p ->
             val isActive = p.id == active?.id
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable { onSelect(p.id) }
-                    .padding(vertical = 10.dp),
+                    .clip(panelShape(8.dp))
+                    .background(if (isActive) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+                    .selectable(selected = isActive, role = Role.RadioButton, onClick = { onSelect(p.id) })
+                    .padding(horizontal = 10.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    if (isActive) "✓ " else "  ",
-                    color = if (isActive) ColorNeutral else ColorTextSecondary,
-                )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(p.name, style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        "${p.engineType} · ${p.fuelType.russianName} · бак ${p.tankCapacity.toInt()}л",
+                        (if (isActive) "Активный · " else "") +
+                            "${p.engineType} · ${p.fuelType.russianName} · бак ${p.tankCapacity.toInt()}л",
                         color = ColorTextSecondary,
                         style = MaterialTheme.typography.bodySmall,
                     )
@@ -585,6 +625,7 @@ private fun FuelPriceSection(currentRub: Float, onSave: (Float) -> Unit) {
                 modifier = Modifier.weight(1f),
             )
             Button(
+                shape = actionShape(),
                 onClick = { parsed?.let { onSave(it) } },
                 enabled = isValid && isDirty,
                 colors = ButtonDefaults.buttonColors(

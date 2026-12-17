@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
@@ -34,6 +33,8 @@ import com.obd2monitor.ui.theme.ColorNeutral
 import com.obd2monitor.ui.theme.ColorSuccess
 import com.obd2monitor.ui.theme.ColorTextSecondary
 import com.obd2monitor.ui.theme.ColorWarning
+import com.obd2monitor.ui.theme.isListInterface
+import com.obd2monitor.ui.theme.panelShape
 
 /** Цвет и подпись состояния подключения — одни и те же на всех экранах. */
 fun connectionLabel(state: ConnectionState): Pair<Color, String> = when (state) {
@@ -71,7 +72,7 @@ fun ConnectionBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(panelShape(18.dp))
             .background(ColorCard)
             .padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -80,7 +81,7 @@ fun ConnectionBar(
             Text(
                 activeProfileName ?: "Профиль автомобиля не выбран",
                 style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
+                maxLines = if (isListInterface) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Row(verticalAlignment = Alignment.CenterVertically) {

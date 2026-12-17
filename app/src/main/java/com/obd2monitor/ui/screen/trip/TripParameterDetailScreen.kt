@@ -1,5 +1,6 @@
 package com.obd2monitor.ui.screen.trip
 
+import com.obd2monitor.ui.theme.panelShape
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -21,7 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -67,7 +67,7 @@ private fun StopList(stops: List<com.obd2monitor.data.obd.TripMath.Stop>, onClic
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(panelShape())
             .background(ColorCard)
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -135,7 +135,7 @@ fun TripParameterDetailScreen(
             Modifier
                 .fillMaxWidth()
                 .height(220.dp)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(panelShape())
                 .background(ColorCard)
                 .padding(8.dp),
         ) {
@@ -163,8 +163,8 @@ fun TripParameterDetailScreen(
         StatBox(
             items = customStats ?: listOfNotNull(
                 "Мин." to (state.min?.let { "%.1f".format(it) } ?: "—"),
-                "Сред." to (state.avg?.let { "%.1f".format(it) } ?: "—"),
-                state.movingAvg?.let { "Сред. на ходу" to "%.1f".format(it) },
+                "Ср." to (state.avg?.let { "%.1f".format(it) } ?: "—"),
+                state.movingAvg?.let { "Ср. на ходу" to "%.1f".format(it) },
                 "Макс." to (state.max?.let { "%.1f".format(it) } ?: "—"),
             ),
         )
@@ -183,7 +183,7 @@ fun TripParameterDetailScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
+                .clip(panelShape())
                 .background(ColorCard)
                 .clickable { expanded = !expanded }
                 .padding(14.dp),
@@ -278,7 +278,7 @@ private fun MomentMapPanel(
         modifier
             .fillMaxWidth()
             .padding(10.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(panelShape())
             .background(ColorCard.copy(alpha = 0.88f))
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -304,7 +304,7 @@ private fun MomentMapPanel(
                 Modifier
                     .fillMaxWidth()
                     .height(mapHeight(240.dp))
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(panelShape(12.dp))
                     .background(Color.Black),
             ) {
                 YandexMapView(points = route, highlight = location, modifier = Modifier.fillMaxSize())

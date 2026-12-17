@@ -1,5 +1,10 @@
 package com.obd2monitor.ui.screen.car
 
+import com.obd2monitor.ui.components.ListDivider
+import com.obd2monitor.ui.components.ListGroup
+import com.obd2monitor.ui.components.MetricValueRow
+import com.obd2monitor.ui.theme.isListInterface
+import com.obd2monitor.ui.theme.panelShape
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -16,7 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -135,7 +139,7 @@ fun CarSection(viewModel: CarViewModel = hiltViewModel()) {
             // (см. CarImport.parseCarReport). Применяет к активному профилю.
             Row(
                 Modifier
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(panelShape(12.dp))
                     .clickable {
                         // mimeType text/plain; некоторые файлменеджеры
                         // (например, GDrive) отдают «*/*», поэтому слегка
@@ -154,7 +158,7 @@ fun CarSection(viewModel: CarViewModel = hiltViewModel()) {
             // и сразу открывает системный share-чузер. Текст так же копируется в буфер.
             Row(
                 Modifier
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(panelShape(12.dp))
                     .clickable {
                         val uri = saveCarReport(context, state)
                         if (uri != null) {
@@ -342,7 +346,7 @@ private fun SectionHeader(title: String, hint: String? = null, onAdd: (() -> Uni
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(panelShape(10.dp))
             .then(if (onAdd != null) Modifier.clickable(onClick = onAdd) else Modifier)
             .padding(vertical = 6.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -378,7 +382,7 @@ private fun VehicleCard(
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(panelShape())
             .background(ColorCard)
             .clickable(onClick = onEdit)
             .padding(14.dp),
@@ -420,7 +424,7 @@ private fun MileageCard(
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(panelShape())
             .background(ColorCard)
             .pointerInput(Unit) {
                 detectTapGestures { chartResetTick++ }
@@ -476,6 +480,7 @@ private fun MileageCard(
             )
         }
         sortedDesc.take(shown).forEachIndexed { index, entry ->
+            if (isListInterface && index > 0) ListDivider()
             val previous = sortedDesc.getOrNull(index + 1)
             // Каждая строка — кликабельная: тап открывает диалог редактирования
             // именно этой записи. Иконка удаления слева не нужна — удаление
@@ -527,7 +532,7 @@ private fun EditableRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(panelShape(8.dp))
             .clickable(onClick = onClick)
             .padding(vertical = 6.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -558,7 +563,7 @@ private fun PagedControls(
             Text(
                 if (next < total - shown) "Показать ещё $next из ${total - shown}" else "Показать оставшиеся $next",
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(panelShape(8.dp))
                     .clickable { onShownChange(shown + next) }
                     .padding(vertical = 6.dp, horizontal = 4.dp),
                 style = MaterialTheme.typography.labelMedium,
@@ -570,7 +575,7 @@ private fun PagedControls(
             Text(
                 "Свернуть",
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(panelShape(8.dp))
                     .clickable { onShownChange(initial) }
                     .padding(vertical = 6.dp, horizontal = 4.dp),
                 style = MaterialTheme.typography.labelMedium,
@@ -592,7 +597,7 @@ private fun ExpandToggle(
         if (expanded) expandedLabel else collapsedLabel,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(panelShape(8.dp))
             .clickable(onClick = onToggle)
             .padding(vertical = 6.dp, horizontal = 4.dp),
         style = MaterialTheme.typography.labelMedium,
@@ -608,7 +613,7 @@ private fun MaintenanceCard(
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(panelShape())
             .background(ColorCard)
             .padding(12.dp),
         // Небольшой спейсинг между записями: при большем (плюс IconButton 48dp,
@@ -622,7 +627,10 @@ private fun MaintenanceCard(
                 color = ColorTextSecondary,
             )
         }
-        statuses.forEach { st -> MaintenanceRow(st, onEdit) }
+        statuses.forEachIndexed { index, st ->
+            if (isListInterface && index > 0) ListDivider()
+            MaintenanceRow(st, onEdit)
+        }
     }
 }
 
@@ -648,7 +656,7 @@ private fun MaintenanceRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(panelShape(8.dp))
             // Тап по всей строке открывает edit-диалог для этой записи —
             // оттуда же доступно удаление.
             .clickable { onEdit(st.entry) }
@@ -698,7 +706,7 @@ private fun ExpensesCard(
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(panelShape())
             .background(ColorCard)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -714,7 +722,13 @@ private fun ExpensesCard(
             // переносил следующий чип на новую строку. Фиксированная сетка такого
             // эффекта не даёт — каждый ряд равномерно заполнен.
             val sorted = state.expensesByType.entries.sortedByDescending { it.value }
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (isListInterface) {
+                ListGroup(sorted) { (type, sum) ->
+                    Box(Modifier.fillMaxWidth().clickable { drillType = type }) {
+                        MetricValueRow(type.russianName, "${"%,.0f".format(sum).replace(',', ' ')} ₽")
+                    }
+                }
+            } else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 sorted.chunked(2).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         row.forEach { (type, sum) ->
@@ -734,7 +748,8 @@ private fun ExpensesCard(
             }
         }
         val sortedExpenses = state.expenses  // dao уже отдаёт DESC по дате
-        sortedExpenses.take(shown).forEach { exp ->
+        sortedExpenses.take(shown).forEachIndexed { index, exp ->
+            if (isListInterface && index > 0) ListDivider()
             EditableRow(onClick = { onEdit(exp) }) {
                 Text(
                     "${exp.type.russianName} · ${"%,.0f".format(exp.amountRub).replace(',', ' ')} ₽",
@@ -830,7 +845,7 @@ private fun FuelEconomyCard(economy: com.obd2monitor.domain.model.FuelEconomy?) 
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(panelShape())
             .background(ColorCard)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -1014,7 +1029,7 @@ private fun ExpenseSummaryCell(
 ) {
     Column(
         modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(panelShape(10.dp))
             .background(ColorCard.copy(alpha = 0.6f))
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 8.dp),
@@ -1336,7 +1351,7 @@ private fun VinDecodeResultCard(result: com.obd2monitor.data.vin.VinDecodeResult
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(panelShape(10.dp))
             .background(ColorCard)
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -1515,7 +1530,7 @@ private fun ExpenseAddDialog(
                             style = MaterialTheme.typography.labelSmall,
                             color = ColorAccent,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(panelShape(6.dp))
                                 .clickable { odoText = journalOdo.toString(); odoEdited = false }
                                 .padding(vertical = 4.dp, horizontal = 2.dp),
                         )
@@ -1571,7 +1586,7 @@ private fun ExpenseAddDialog(
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(panelShape(10.dp))
                             .clickable { fullTank = !fullTank },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {

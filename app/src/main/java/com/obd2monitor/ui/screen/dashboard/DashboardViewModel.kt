@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.obd2monitor.data.obd.FuelCalculator
 import com.obd2monitor.data.obd.ReadingMetrics
+import com.obd2monitor.domain.model.ConnectionState
 import com.obd2monitor.domain.model.ConnectionStatus
 import com.obd2monitor.domain.model.OBDData
 import com.obd2monitor.domain.model.VehicleProfile
@@ -17,6 +18,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
@@ -25,10 +29,29 @@ import javax.inject.Inject
 
 /** Метрика для sparkline-карточки: ключ + последние значения в памяти.
  *  Полная история сессии (на детальном экране) подгружается из БД. */
-data class MetricHistory(val key: String, val values: List<Float> = emptyList()) {
-    fun add(v: Float?, capacity: Int = 1200): MetricHistory {
+data class MetricHistory(
+    val key: String,
+    val values: List<Float> = emptyList(),
+    private val sampleCount: Int = values.size,
+    private val stride: Int = 1,
+) {
+    fun add(v: Float?): MetricHistory {
         if (v == null || !v.isFinite()) return this
-        return copy(values = (values + v).takeLast(capacity))
+        val count = sampleCount + 1
+        if (sampleCount % stride != 0) return copy(sampleCount = count)
+        if (values.size < CAPACITY) return copy(values = values + v, sampleCount = count)
+        // Прореживаем весь ряд, чтобы начало поездки оставалось видно и спустя несколько часов.
+        return MetricHistory(key, values.filterIndexed { i, _ -> i % 2 == 0 } + v, count, stride * 2)
+    }
+
+    companion object {
+        private const val CAPACITY = 240
+
+        fun restore(key: String, series: List<Float>): MetricHistory {
+            var stride = 1
+            while (series.size.toLong() > CAPACITY.toLong() * stride) stride *= 2
+            return MetricHistory(key, series.filterIndexed { i, _ -> i % stride == 0 }, series.size, stride)
+        }
     }
 }
 
@@ -65,6 +88,8 @@ class DashboardViewModel @Inject constructor(
 
     private val _state = MutableStateFlow(DashboardUiState())
     val state: StateFlow<DashboardUiState> = _state.asStateFlow()
+    private var activeTripId: String? = null
+    private var firstLiveAt: Long? = null
 
     init {
         obdRepo.liveData.onEach(::onLive).launchIn(viewModelScope)
@@ -74,16 +99,62 @@ class DashboardViewModel @Inject constructor(
         }.launchIn(viewModelScope)
         obdRepo.connectionStatus.onEach { status ->
             _state.value = _state.value.copy(connection = status)
+            resetIfIdle()
         }.launchIn(viewModelScope)
         tracker.stats.onEach { stats ->
+            if (stats.tripId != activeTripId) return@onEach
             _state.value = _state.value.copy(trip = stats)
             recomputeSessionMetrics()
         }.launchIn(viewModelScope)
+        viewModelScope.launch {
+            // Room подтверждает, открыта ли сессия; обрыв OBD сам по себе её не закрывает.
+            tripRepo.observeActiveTrip().distinctUntilChangedBy { it?.id }.collectLatest { trip ->
+                if (activeTripId != null && activeTripId != trip?.id) {
+                    firstLiveAt = null
+                    _state.value = _state.value.copy(histories = emptyMap())
+                }
+                activeTripId = trip?.id
+                _state.value = _state.value.copy(trip = tracker.stats.value.takeIf { it.tripId == activeTripId } ?: LiveTripStats())
+                if (trip == null) {
+                    resetIfIdle()
+                    recomputeSessionMetrics()
+                    return@collectLatest
+                }
+                recomputeSessionMetrics()
+                val profile = vehicleRepo.getById(trip.vehicleProfileId) ?: vehicleRepo.observeActive().first()
+                // Один снимок из БД на открытие поездки, затем дополняем показаниями в памяти.
+                val readings = tripRepo.readingsFor(trip.id)
+                val cutoff = firstLiveAt
+                val restored = withContext(Dispatchers.Default) {
+                    val past = readings.takeWhile { cutoff == null || it.timestamp < cutoff }
+                    RECORDED_METRICS.mapNotNull { key ->
+                        val values = ReadingMetrics.series(key, past, profile).filter(Float::isFinite)
+                        if (values.none { it != 0f } && key !in ZERO_VALID_METRICS) null
+                        else key to MetricHistory.restore(key, values)
+                    }.toMap()
+                }
+                val s = _state.value
+                val merged = restored.mapValues { (key, history) ->
+                    s.histories[key]?.values.orEmpty().fold(history) { result, value -> result.add(value) }
+                }
+                _state.value = s.copy(histories = s.histories + merged)
+            }
+        }
+    }
+
+    private fun resetIfIdle() {
+        val s = _state.value
+        val offline = s.connection.state == ConnectionState.DISCONNECTED || s.connection.state == ConnectionState.ERROR
+        if (activeTripId == null && offline) {
+            firstLiveAt = null
+            _state.value = DashboardUiState(connection = s.connection, activeProfile = s.activeProfile)
+        }
     }
 
     /** Пересчёт показателей сессии из накопленной статистики, live-снимка и профиля. */
     private fun recomputeSessionMetrics() {
         val s = _state.value
+        if (activeTripId == null && s.connection.state != ConnectionState.CONNECTED) return
         val live = s.data
         val price = s.activeProfile?.fuelPrice ?: 0f
         val tank = s.activeProfile?.tankCapacity ?: 0f
@@ -125,7 +196,7 @@ class DashboardViewModel @Inject constructor(
      * Время точек есть только у ряда из БД; у ряда из памяти — null (ось в %).
      */
     suspend fun sessionSeries(key: String): SessionSeries {
-        val tripId = _state.value.trip.tripId
+        val tripId = activeTripId ?: _state.value.trip.tripId
         val inMemory = SessionSeries(_state.value.histories[key]?.values.orEmpty())
         if (tripId == null) return inMemory
         val profile = _state.value.activeProfile
@@ -139,10 +210,14 @@ class DashboardViewModel @Inject constructor(
                 )
             } else null
         }
-        return fromDb?.takeIf { s -> s.values.any { it != 0f && it.isFinite() } } ?: inMemory
+        if ((activeTripId ?: _state.value.trip.tripId) != tripId) return SessionSeries(emptyList())
+        return fromDb?.takeIf { s -> s.values.any { it.isFinite() && (it != 0f || key in ZERO_VALID_METRICS) } } ?: inMemory
     }
 
     private fun onLive(data: OBDData) {
+        // SharedFlow отдаёт последний снимок даже после отключения адаптера.
+        if (obdRepo.connectionStatus.value.state != ConnectionState.CONNECTED) return
+        if (firstLiveAt == null) firstLiveAt = data.timestamp
         val histories = _state.value.histories.toMutableMap()
         fun upd(key: String, value: Float?) {
             histories[key] = (histories[key] ?: MetricHistory(key)).add(value)
@@ -157,6 +232,7 @@ class DashboardViewModel @Inject constructor(
         upd("fuel", FuelCalculator.displayConsumption(data.instantFuelLPer100))
         upd("fuelh", data.instantFuelLPerH)
         upd("map", data.mapKpa?.toFloat())
+        upd("maf", data.mafGs)
         upd("timing", data.ignitionTimingDeg)
         upd("oil", data.oilTempC?.toFloat())
         upd("stft", data.shortFuelTrim1Pct)
@@ -178,5 +254,14 @@ class DashboardViewModel @Inject constructor(
      *  инвариант «реконнект не закрывает сессию» (см. OBDRepositoryImpl.reconnect). */
     fun reconnect() {
         viewModelScope.launch { obdRepo.reconnect() }
+    }
+
+    private companion object {
+        val RECORDED_METRICS = listOf(
+            "speed", "rpm", "coolant", "intake", "battery", "throttle", "load", "fuel", "fuelh",
+            "map", "timing", "oil", "stft", "ltft", "fuellevel", "maf", "distmil", "distclear",
+            "power", "torque", "vacuum", "warmup", "accel",
+        )
+        val ZERO_VALID_METRICS = setOf("speed", "rpm", "throttle", "load", "timing", "accel")
     }
 }

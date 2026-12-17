@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.obd2monitor.ui.theme.panelShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -83,7 +83,7 @@ internal fun SpendingChartCard(expenses: List<ExpenseEntry>) {
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(panelShape())
             .background(ColorCard)
             // Outer-tap detector: ловит таппы по всей карточке. Если тап
             // попал на сам график — детектор графика (вложенный pointerInput)

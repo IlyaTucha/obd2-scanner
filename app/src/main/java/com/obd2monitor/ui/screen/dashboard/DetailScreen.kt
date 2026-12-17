@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.obd2monitor.ui.theme.panelShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ExpandLess
@@ -64,7 +64,12 @@ fun ParameterDetailScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     // Полная история за сессию: из БД, обновляется раз в несколько секунд, пока
     // экран открыт (раньше пересчитывалась целиком на каждом новом снимке OBD).
-    val session by produceState(initialValue = SessionSeries(state.histories[metricKey]?.values.orEmpty()), metricKey) {
+    val session by produceState(
+        initialValue = SessionSeries(state.histories[metricKey]?.values.orEmpty()),
+        metricKey,
+        state.trip.tripId,
+    ) {
+        value = SessionSeries(state.histories[metricKey]?.values.orEmpty())
         while (true) {
             value = viewModel.sessionSeries(metricKey)
             delay(5_000)
@@ -105,7 +110,7 @@ fun ParameterDetailScreen(
             Modifier
                 .fillMaxWidth()
                 .height(220.dp)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(panelShape())
                 .background(ColorCard)
                 .padding(8.dp),
         ) {
@@ -122,8 +127,8 @@ fun ParameterDetailScreen(
                 "Сейч." to (current?.let { "%.1f".format(it) } ?: "—"),
                 "Мин." to (min?.let { "%.1f".format(it) } ?: "—"),
                 "Макс." to (max?.let { "%.1f".format(it) } ?: "—"),
-                "Сред." to (avg?.let { "%.1f".format(it) } ?: "—"),
-                movingAvg?.let { "Сред. на ходу" to "%.1f".format(it) },
+                "Ср." to (avg?.let { "%.1f".format(it) } ?: "—"),
+                movingAvg?.let { "Ср. на ходу" to "%.1f".format(it) },
             ),
         )
         if (movingAvg != null) {
@@ -135,7 +140,7 @@ fun ParameterDetailScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
+                .clip(panelShape())
                 .background(ColorCard)
                 .clickable { expanded = !expanded }
                 .padding(14.dp),

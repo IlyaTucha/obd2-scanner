@@ -1,5 +1,10 @@
 package com.obd2monitor.ui.screen.trip
 
+import com.obd2monitor.ui.components.CompactTrend
+import com.obd2monitor.ui.components.ListGroup
+import com.obd2monitor.ui.components.CompactStats
+import com.obd2monitor.ui.theme.isListInterface
+import com.obd2monitor.ui.theme.panelShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Canvas
@@ -45,6 +50,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.obd2monitor.domain.model.GeoPoint
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -53,6 +59,7 @@ import com.obd2monitor.ui.components.LineChart
 import com.obd2monitor.ui.components.MaxContentWidth
 import com.obd2monitor.ui.components.mapHeight
 import com.obd2monitor.ui.components.YandexMapView
+import com.obd2monitor.ui.theme.actionShape
 import com.obd2monitor.ui.theme.ColorCard
 import com.obd2monitor.ui.theme.ColorNeutral
 import com.obd2monitor.ui.theme.ColorTextSecondary
@@ -137,7 +144,7 @@ fun TripSummaryScreen(
                     Modifier
                         .fillMaxWidth()
                         .height(mapHeight(260.dp))
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(panelShape())
                         .background(ColorCard),
                 ) {
                     if (screenshotMode) {
@@ -154,10 +161,10 @@ fun TripSummaryScreen(
                 )
             }
 
-            // Итоги одной карточкой: пробег, макс. скорость, топливо. Время — в строке
-            // под датой, средняя скорость, остановки и ускорения — в карточках ниже.
+            // Итоги поездки под картой, время — в строке под датой.
             TotalsCard(
                 distanceKm = trip.distanceKm,
+                avgSpeedKmh = trip.avgSpeedKmh,
                 maxSpeedKmh = trip.maxSpeedKmh,
                 fuelLiters = trip.fuelUsedLiters,
                 avgConsumption = trip.avgFuelConsumption,
@@ -171,14 +178,19 @@ fun TripSummaryScreen(
                     style = MaterialTheme.typography.labelMedium,
                     color = ColorNeutral,
                 )
-                state.parameters.forEach { p ->
-                    ParameterCard(p, onClick = { onOpenParam(p.key) })
+                if (isListInterface) {
+                    ListGroup(state.parameters) { p -> ParameterRow(p) { onOpenParam(p.key) } }
+                } else {
+                    state.parameters.forEach { p ->
+                        ParameterCard(p, onClick = { onOpenParam(p.key) })
+                    }
                 }
             }
 
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 OutlinedButton(
+                    shape = actionShape(),
                     onClick = {
                         scope.launch {
                             exportMessage = if (withContext(Dispatchers.IO) { saveTripTextReport(context, state) } != null) {
@@ -191,6 +203,7 @@ fun TripSummaryScreen(
                     modifier = Modifier.weight(1f),
                 ) { Text("Экспорт TXT") }
                 OutlinedButton(
+                    shape = actionShape(),
                     onClick = {
                         scope.launch {
                             screenshotMode = true
@@ -226,6 +239,7 @@ fun TripSummaryScreen(
             }
             Spacer(Modifier.height(8.dp))
             OutlinedButton(
+                shape = actionShape(),
                 onClick = { confirmDelete = true },
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("Удалить") }
@@ -249,6 +263,44 @@ fun TripSummaryScreen(
                 TextButton(onClick = { confirmDelete = false }) { Text("Отмена") }
             },
         )
+    }
+}
+
+@Composable
+private fun ParameterRow(p: ParamSummary, onClick: () -> Unit) {
+    val stats = p.stats ?: listOf(
+        "Мин." to "%.1f".format(p.min),
+        "Ср." to "%.1f".format(p.avg),
+        "Ср. на ходу" to (p.movingAvg?.let { "%.1f".format(it) } ?: "—"),
+        "Макс." to "%.1f".format(p.max),
+    )
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(
+                if (p.unit.isEmpty()) p.title else "${p.title}, ${p.unit}",
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                stats.forEachIndexed { index, (label, value) ->
+                    if (index > 0) {
+                        Spacer(Modifier.width(1.dp).height(22.dp).background(MaterialTheme.colorScheme.outlineVariant))
+                    }
+                    Column(
+                        Modifier.weight(1f).align(Alignment.Top).padding(horizontal = 2.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(label, color = ColorTextSecondary, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
+                        Text(value, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
+                    }
+                }
+            }
+        }
+        val trend = if (p.series.size <= 80) p.series else List(80) { i -> p.series[i * p.series.lastIndex / 79] }
+        CompactTrend(trend, ColorNeutral, Modifier.width(54.dp).height(28.dp))
     }
 }
 
@@ -320,8 +372,8 @@ private fun ParameterCard(p: ParamSummary, onClick: (() -> Unit)? = null) {
                     stats.forEach { (label, value) -> StatTriple(label, value) }
                 } else {
                     StatTriple("Мин.", "%.1f".format(p.min))
-                    StatTriple("Сред.", "%.1f".format(p.avg))
-                    p.movingAvg?.let { StatTriple("Сред. на ходу", "%.1f".format(it)) }
+                    StatTriple("Ср.", "%.1f".format(p.avg))
+                    p.movingAvg?.let { StatTriple("Ср. на ходу", "%.1f".format(it)) }
                     StatTriple("Макс.", "%.1f".format(p.max))
                 }
             }
@@ -366,6 +418,7 @@ private fun StatTriple(label: String, value: String) {
 @Composable
 private fun TotalsCard(
     distanceKm: Float,
+    avgSpeedKmh: Float,
     maxSpeedKmh: Float,
     fuelLiters: Float,
     avgConsumption: Float,
@@ -374,9 +427,15 @@ private fun TotalsCard(
     val rows = buildList {
         add(("Путь" to "%.1f км".format(distanceKm)) to ("Макс. скорость" to "%.0f км/ч".format(maxSpeedKmh)))
         if (fuelLiters > 0f) {
-            add(("Топливо" to "%.2f л".format(fuelLiters)) to ("Средний расход" to "%.1f л/100 км".format(avgConsumption)))
+            add(("Топливо" to "%.2f л".format(fuelLiters)) to ("Ср. расход" to "%.1f л/100 км".format(avgConsumption)))
             if (tripCostRub != null) add(("Стоимость" to "%.0f ₽".format(tripCostRub)) to null)
         }
+    }
+    if (isListInterface) {
+        val items = rows.flatMap { (left, right) -> listOfNotNull(left, right) }.toMutableList()
+        items.add(1, "Ср. скорость" to "%.1f км/ч".format(avgSpeedKmh))
+        CompactStats(items, centered = true, maxColumns = 3)
+        return
     }
     Column(
         Modifier

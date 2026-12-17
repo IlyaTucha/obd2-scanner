@@ -24,17 +24,24 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -61,6 +68,8 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.util.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavType
@@ -68,6 +77,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.obd2monitor.ui.components.MaxContentWidth
 import com.obd2monitor.ui.screen.dashboard.DashboardScreen
 import com.obd2monitor.ui.screen.dashboard.DashboardViewModel
 import com.obd2monitor.ui.screen.dashboard.ParameterDetailScreen
@@ -80,8 +90,11 @@ import com.obd2monitor.ui.screen.trip.TripSummaryScreen
 import com.obd2monitor.ui.theme.ColorIndicator
 import com.obd2monitor.ui.theme.ColorNavBorder
 import com.obd2monitor.ui.theme.ColorNavPill
+import com.obd2monitor.ui.theme.ColorSurface
 import com.obd2monitor.ui.theme.ColorTextPrimary
 import com.obd2monitor.ui.theme.ColorTextSecondary
+import com.obd2monitor.ui.theme.ListCornerShape
+import com.obd2monitor.ui.theme.isListInterface
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.abs
@@ -203,12 +216,11 @@ private fun TabsContainer(
 ) {
     val pagerState = rememberPagerState(initialPage = PAGE_DASHBOARD) { PAGE_COUNT }
     val scope = rememberCoroutineScope()
+    val fixedBar = isListInterface
 
     fun goToPage(index: Int) {
         scope.launch { pagerState.animateScrollToPage(index) }
     }
-
-    fun goToTab(tab: NavTab) = goToPage(tab.page)
 
     // При перелистывании вкладок закрываем клавиатуру и снимаем фокус с полей ввода
     // (расшифровка кода, цена топлива): иначе клавиатура оставалась открытой поверх
@@ -250,6 +262,33 @@ private fun TabsContainer(
     // отыграют свои ~2 секунды по очереди. Android встроенно очередь не сбрасывает —
     // приходится самим вызывать .cancel() перед показом следующего.
     val tapToastRef = remember { mutableStateOf<Toast?>(null) }
+    fun onTabClick(tab: NavTab) {
+        if (tab.page == PAGE_SETTINGS) {
+            val now = System.currentTimeMillis()
+            val tapNumber = if (now - lastSettingsTapMs > 4_000L) 1 else settingsTaps + 1
+            lastSettingsTapMs = now
+            when {
+                tapNumber >= SETTINGS_UNLOCK_TAPS -> {
+                    settingsTaps = 0
+                    tapToastRef.value?.cancel()
+                    showBackupMenu = true
+                }
+                tapNumber > SETTINGS_UNLOCK_TAPS - 4 -> {
+                    settingsTaps = tapNumber
+                    val remaining = SETTINGS_UNLOCK_TAPS - tapNumber
+                    tapToastRef.value?.cancel()
+                    val toast = Toast.makeText(context, "Ещё $remaining ${pluralTap(remaining)}", Toast.LENGTH_SHORT)
+                    tapToastRef.value = toast
+                    toast.show()
+                }
+                else -> settingsTaps = tapNumber
+            }
+        } else {
+            settingsTaps = 0
+            tapToastRef.value?.cancel()
+        }
+        goToPage(tab.page)
+    }
 
     Box(
         modifier = Modifier
@@ -262,7 +301,7 @@ private fun TabsContainer(
                 // Соседняя страница остаётся в композиции: карта на «Сессии» не
                 // пересоздаётся при каждом переходе с «Главной» и обратно.
                 beyondBoundsPageCount = 1,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.weight(1f).fillMaxWidth(),
             ) { page ->
                 when (page) {
                     PAGE_DASHBOARD -> DashboardScreen(
@@ -280,51 +319,55 @@ private fun TabsContainer(
                     )
                 }
             }
+            if (fixedBar) {
+                FixedTabBar(
+                    selectedPage = pagerState.currentPage,
+                    position = { pagerState.currentPage + pagerState.currentPageOffsetFraction },
+                    onTabClick = ::onTabClick,
+                )
+            }
         }
-        FloatingTabBar(
-            position = { pagerState.currentPage + pagerState.currentPageOffsetFraction },
-            onTabClick = { tab ->
-                if (tab.page == PAGE_SETTINGS) {
-                    val now = System.currentTimeMillis()
-                    // Серия «оборвалась», если прошло >4 c — обнуляем счётчик и считаем
-                    // этот клик первым в новой серии.
-                    val tapNumber = if (now - lastSettingsTapMs > 4_000L) 1 else settingsTaps + 1
-                    lastSettingsTapMs = now
-                    when {
-                        tapNumber >= SETTINGS_UNLOCK_TAPS -> {
-                            settingsTaps = 0
-                            tapToastRef.value?.cancel()
-                            showBackupMenu = true
-                        }
-                        // С 4-го тапа подсказываем сколько осталось.
-                        tapNumber > SETTINGS_UNLOCK_TAPS - 4 -> {
-                            settingsTaps = tapNumber
-                            val remaining = SETTINGS_UNLOCK_TAPS - tapNumber
-                            // Отменяем предыдущий toast чтобы новый показался сразу,
-                            // а не ждал в очереди ~2 c за каждым предыдущим.
-                            tapToastRef.value?.cancel()
-                            val t = Toast.makeText(
-                                context,
-                                "Ещё $remaining ${pluralTap(remaining)}",
-                                Toast.LENGTH_SHORT,
-                            )
-                            tapToastRef.value = t
-                            t.show()
-                        }
-                        else -> settingsTaps = tapNumber
-                    }
-                } else {
-                    // Любой другой таб — серия прерывается.
-                    settingsTaps = 0
-                    tapToastRef.value?.cancel()
+        if (!fixedBar) {
+            FloatingTabBar(
+                position = { pagerState.currentPage + pagerState.currentPageOffsetFraction },
+                onTabClick = ::onTabClick,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 14.dp, vertical = 14.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun FixedTabBar(selectedPage: Int, position: () -> Float, onTabClick: (NavTab) -> Unit) {
+    val currentPosition = position()
+    Column(Modifier.fillMaxWidth().background(ColorSurface).navigationBarsPadding()) {
+        HorizontalDivider(color = ColorNavBorder)
+        Row(
+            Modifier.align(Alignment.CenterHorizontally).widthIn(max = MaxContentWidth)
+                .fillMaxWidth().selectableGroup().padding(horizontal = 4.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            tabs.forEach { tab ->
+                val selection = (1f - abs(currentPosition - tab.page)).coerceIn(0f, 1f)
+                val tint = lerp(ColorTextSecondary, ColorTextPrimary, selection)
+                Column(
+                    Modifier.weight(1f).heightIn(min = 52.dp).clip(ListCornerShape)
+                        .background(ColorIndicator.copy(alpha = ColorIndicator.alpha * selection))
+                        .selectable(selectedPage == tab.page, role = Role.Tab, onClick = { onTabClick(tab) })
+                        .padding(vertical = 5.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Icon(tab.icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = tint)
+                    Spacer(Modifier.height(2.dp))
+                    Text(tab.label, color = tint, style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                goToTab(tab)
-            },
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(horizontal = 14.dp, vertical = 14.dp),
-        )
+            }
+        }
     }
 }
 

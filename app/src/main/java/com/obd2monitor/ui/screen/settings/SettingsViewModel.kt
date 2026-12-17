@@ -1,5 +1,6 @@
 package com.obd2monitor.ui.screen.settings
 
+import com.obd2monitor.domain.model.InterfaceStyle
 import android.bluetooth.BluetoothDevice
 import android.net.Uri
 import androidx.lifecycle.ViewModel
@@ -75,6 +76,10 @@ class SettingsViewModel @Inject constructor(
 
     private val _state = MutableStateFlow(SettingsUiState())
     val state: StateFlow<SettingsUiState> = _state.asStateFlow()
+
+    fun setInterfaceStyle(style: InterfaceStyle) {
+        viewModelScope.launch { prefs.setInterfaceStyle(style) }
+    }
 
     val profiles: StateFlow<List<VehicleProfile>> = vehicleRepo.observeAll().stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList()

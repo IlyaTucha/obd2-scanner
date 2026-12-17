@@ -26,7 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -81,16 +81,22 @@ import androidx.core.location.LocationManagerCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.obd2monitor.domain.model.MetricNames
+import com.obd2monitor.data.obd.ReadingMetrics
 import com.obd2monitor.domain.model.ConnectionState
 import com.obd2monitor.domain.model.ConnectionStatus
 import com.obd2monitor.domain.model.Trip
 import com.obd2monitor.service.TripController
 import com.obd2monitor.ui.components.AdaptiveGrid
+import com.obd2monitor.ui.components.CompactStats
+import com.obd2monitor.ui.components.ListDivider
 import com.obd2monitor.ui.components.MaxContentWidth
 import com.obd2monitor.ui.components.ScreenColumn
 import com.obd2monitor.ui.components.YandexMapView
 import com.obd2monitor.ui.components.isWideLayout
+import com.obd2monitor.ui.theme.isListInterface
+import com.obd2monitor.ui.theme.panelShape
 import com.obd2monitor.ui.components.mapHeight
+import com.obd2monitor.ui.theme.actionShape
 import com.obd2monitor.ui.theme.ColorCard
 import com.obd2monitor.ui.theme.ColorCardGray
 import com.obd2monitor.ui.theme.ColorDialogScrim
@@ -145,19 +151,21 @@ fun TripActiveScreen(
             onPause = viewModel::pause,
             onResume = viewModel::resume,
         )
-        val stats = buildStats(state)
+        val list = isListInterface
+        val totals = buildSessionTotals(state)
+        val live = buildLiveStats(state, includeAdditional = list)
         if (wide) {
             // В горизонтали — показатели слева, карта справа.
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     HeroStats(state)
-                    AdaptiveGrid(stats, minCellWidth = 140.dp) { s, m -> LiveStatTile(s, m) }
+                    SessionStats(totals, live)
                 }
                 RouteMap(state, Modifier.weight(1f).height(mapHeight(320.dp)))
             }
         } else {
             HeroStats(state)
-            AdaptiveGrid(stats, minCellWidth = 140.dp) { s, m -> LiveStatTile(s, m) }
+            SessionStats(totals, live)
             RouteMap(state, Modifier.fillMaxWidth().height(mapHeight(240.dp)))
         }
         Text(
@@ -234,7 +242,7 @@ private fun IdleCard(connection: ConnectionStatus, onStartGps: () -> Unit, onOpe
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(panelShape(18.dp))
             .background(ColorCard)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -272,6 +280,7 @@ private fun IdleCard(connection: ConnectionStatus, onStartGps: () -> Unit, onOpe
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
             Button(
+                shape = actionShape(),
                 onClick = onStartGps,
                 colors = ButtonDefaults.buttonColors(containerColor = ColorPrimary, contentColor = ColorOnPrimary),
                 modifier = Modifier.weight(1f),
@@ -280,7 +289,7 @@ private fun IdleCard(connection: ConnectionStatus, onStartGps: () -> Unit, onOpe
                 Spacer(Modifier.width(6.dp))
                 Text("Запись по GPS")
             }
-            OutlinedButton(onClick = onOpenSettings, modifier = Modifier.weight(1f)) {
+            OutlinedButton(shape = actionShape(), onClick = onOpenSettings, modifier = Modifier.weight(1f)) {
                 Text("Подключить адаптер")
             }
         }
@@ -322,7 +331,7 @@ private fun StatusCard(state: TripUiState, onFinish: () -> Unit, onPause: () -> 
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(panelShape(18.dp))
             .background(ColorCard)
             .padding(16.dp),
     ) {
@@ -354,7 +363,7 @@ private fun StatusCard(state: TripUiState, onFinish: () -> Unit, onPause: () -> 
         }
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(onClick = if (state.manualPause) onResume else onPause, modifier = Modifier.weight(1f)) {
+            OutlinedButton(shape = actionShape(), onClick = if (state.manualPause) onResume else onPause, modifier = Modifier.weight(1f)) {
                 Icon(
                     if (state.manualPause) Icons.Outlined.PlayArrow else Icons.Outlined.Pause,
                     contentDescription = null,
@@ -363,7 +372,7 @@ private fun StatusCard(state: TripUiState, onFinish: () -> Unit, onPause: () -> 
                 Spacer(Modifier.width(6.dp))
                 Text(if (state.manualPause) "Продолжить" else "Пауза")
             }
-            OutlinedButton(onClick = onFinish, modifier = Modifier.weight(1f)) {
+            OutlinedButton(shape = actionShape(), onClick = onFinish, modifier = Modifier.weight(1f)) {
                 Icon(Icons.Outlined.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text("Завершить")
@@ -380,14 +389,14 @@ private fun HeroStats(state: TripUiState) {
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(panelShape(18.dp))
             .background(ColorCardGray)
             .padding(vertical = 14.dp, horizontal = 8.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
     ) {
         HeroValue("Пробег", "%.2f".format(state.stats.distanceKm), "км")
         HeroValue("Скорость", "%.0f".format(speedNow), "км/ч")
-        HeroValue("Средняя", "%.0f".format(state.stats.avgMovingSpeedKmh), "км/ч")
+        HeroValue("Ср. на ходу", "%.0f".format(state.stats.avgMovingSpeedKmh), "км/ч")
     }
 }
 
@@ -402,7 +411,7 @@ private fun HeroValue(label: String, value: String, unit: String) {
 
 @Composable
 private fun RouteMap(state: TripUiState, modifier: Modifier) {
-    Box(modifier.clip(RoundedCornerShape(18.dp)).background(ColorCard)) {
+    Box(modifier.clip(panelShape(18.dp)).background(ColorCard)) {
         YandexMapView(
             points = state.stats.route,
             modifier = Modifier.fillMaxSize(),
@@ -410,16 +419,38 @@ private fun RouteMap(state: TripUiState, modifier: Modifier) {
     }
 }
 
-private data class LiveStat(val icon: ImageVector, val title: String, val value: String, val unit: String)
+private data class LiveStat(val icon: ImageVector, val title: String, val value: String, val unit: String) {
+    val displayValue: String get() = if (unit.isEmpty()) value else "$value $unit"
+}
 
-/** Плитки показателей. Данные двигателя — только когда адаптер на связи и ЭБУ их отдаёт. */
-private fun buildStats(state: TripUiState): List<LiveStat> = buildList {
+@Composable
+private fun SessionStats(totals: List<LiveStat>, live: List<LiveStat>) {
+    if (isListInterface) {
+        CompactStats(totals.map { it.title to it.displayValue })
+        CurrentMetrics(live)
+    } else {
+        AdaptiveGrid(totals + live, minCellWidth = 140.dp) { stat, modifier -> LiveStatTile(stat, modifier) }
+    }
+}
+
+@Composable
+private fun CurrentMetrics(stats: List<LiveStat>) {
+    if (stats.isEmpty()) return
+    Text("Текущие показания OBD", color = ColorTextSecondary, style = MaterialTheme.typography.labelMedium)
+    CompactStats(stats.map { it.title to it.displayValue }, minCellWidth = 140.dp)
+}
+
+private fun buildSessionTotals(state: TripUiState): List<LiveStat> = buildList {
     val s = state.stats
     add(LiveStat(Icons.Outlined.Speed, "Макс. скорость", "%.0f".format(s.maxSpeedKmh), "км/ч"))
     add(LiveStat(Icons.Outlined.Timer, "В движении", formatHms(s.movingMs), ""))
+    if (s.fuelLiters > 0.001f) add(LiveStat(Icons.Outlined.LocalGasStation, "Топливо за сессию", "%.2f".format(s.fuelLiters), "л"))
+}
+
+/** Текущие данные двигателя — только когда адаптер на связи и ЭБУ их отдаёт. */
+private fun buildLiveStats(state: TripUiState, includeAdditional: Boolean): List<LiveStat> = buildList {
     val live = state.live
     if (state.connection.state != ConnectionState.CONNECTED || !state.connection.lastSnapshotHadData) return@buildList
-    if (s.fuelLiters > 0.001f) add(LiveStat(Icons.Outlined.LocalGasStation, "Топливо за сессию", "%.2f".format(s.fuelLiters), "л"))
     // Расход: на ходу — л/100 км, на стоянке — л/ч (как бортовой компьютер).
     if ((live.speedKmh ?: 0f) > 5f && live.instantFuelLPer100 != null) {
         add(LiveStat(Icons.Outlined.LocalGasStation, MetricNames.of("fuelh"), "%.1f".format(live.instantFuelLPer100), "л/100 км"))
@@ -433,6 +464,23 @@ private fun buildStats(state: TripUiState): List<LiveStat> = buildList {
     live.coolantTempC?.let { add(LiveStat(Icons.Outlined.Thermostat, MetricNames.of("coolant"), it.toString(), "°C")) }
     live.intakeTempC?.let { add(LiveStat(Icons.Outlined.Air, MetricNames.of("intake"), it.toString(), "°C")) }
     live.batteryVoltage?.let { add(LiveStat(Icons.Outlined.BatteryFull, MetricNames.of("battery"), "%.2f".format(it), "В")) }
+    if (!includeAdditional) return@buildList
+
+    fun addReading(key: String, value: Number?, unit: String, format: String = "%.1f") {
+        value?.let { add(LiveStat(Icons.Outlined.Tune, MetricNames.of(key), format.format(it.toDouble()), unit)) }
+    }
+
+    addReading("power", live.powerKw?.times(ReadingMetrics.KW_TO_HP), "л.с.", "%.0f")
+    addReading("torque", live.torqueNm, "Н·м", "%.0f")
+    addReading("warmup", live.warmupPct, "%", "%.0f")
+    addReading("oil", live.oilTempC, "°C", "%.0f")
+    addReading("ambient", live.ambientTempC, "°C", "%.0f")
+    addReading("map", live.mapKpa, "кПа", "%.0f")
+    addReading("vacuum", live.vacuumKpa, "кПа", "%.0f")
+    addReading("maf", live.mafGs, "г/с")
+    addReading("timing", live.ignitionTimingDeg, "°")
+    addReading("stft", live.shortFuelTrim1Pct, "%", "%+.1f")
+    addReading("ltft", live.longFuelTrim1Pct, "%", "%+.1f")
 }
 
 @Composable
@@ -475,6 +523,7 @@ fun TripHistoryScreen(
     var pendingDelete by remember { mutableStateOf<Trip?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val list = isListInterface
 
     val backupMsg by viewModel.backupMessage.collectAsStateWithLifecycle()
     LaunchedEffect(backupMsg) {
@@ -562,10 +611,19 @@ fun TripHistoryScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (list) 0.dp else 10.dp),
                     contentPadding = PaddingValues(bottom = 24.dp),
                 ) {
-                    items(trips.take(shown), key = { it.id }) { trip ->
+                    itemsIndexed(trips.take(shown), key = { _, trip -> trip.id }) { index, trip ->
+                        if (list) {
+                            val dayFormat = SimpleDateFormat("d MMMM yyyy", Locale.getDefault())
+                            val day = dayFormat.format(Date(trip.startTime))
+                            val previousDay = trips.getOrNull(index - 1)?.let { dayFormat.format(Date(it.startTime)) }
+                            if (day != previousDay) {
+                                Text(day, Modifier.padding(start = 4.dp, top = 14.dp, bottom = 5.dp),
+                                    color = ColorTextSecondary, style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
                         TripHistoryCard(
                             trip = trip,
                             onClick = { onOpenSummary(trip.id) },
@@ -631,15 +689,16 @@ fun TripHistoryScreen(
 
 @Composable
 private fun TripHistoryCard(trip: Trip, onClick: () -> Unit, onDelete: () -> Unit) {
-    val date = SimpleDateFormat("dd MMM yyyy · HH:mm", Locale.getDefault()).format(Date(trip.startTime))
+    val list = isListInterface
+    val pattern = if (list) "HH:mm" else "dd MMM yyyy · HH:mm"
+    val date = SimpleDateFormat(pattern, Locale.getDefault()).format(Date(trip.startTime))
     val dateWithNumber = trip.displayNumber?.let { "$date · №$it" } ?: date
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(ColorCard)
+            .then(if (list) Modifier else Modifier.clip(RoundedCornerShape(16.dp)).background(ColorCard))
             .clickable { onClick() }
-            .padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
+            .padding(start = if (list) 4.dp else 14.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -655,7 +714,12 @@ private fun TripHistoryCard(trip: Trip, onClick: () -> Unit, onDelete: () -> Uni
                 )
             }
             Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            if (list) {
+                val distance = "%.1f км".format(trip.distanceKm)
+                val fuel = trip.fuelUsedLiters.takeIf { it > 0f }?.let { "%.2f л".format(it) }
+                Text(listOfNotNull(distance, fuel, formatHms(trip.durationMs)).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall, color = ColorTextSecondary)
+            } else Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 IconValue(Icons.Outlined.DirectionsCar, "%.1f км".format(trip.distanceKm))
                 if (trip.fuelUsedLiters > 0f) IconValue(Icons.Outlined.LocalGasStation, "%.2f л".format(trip.fuelUsedLiters))
                 IconValue(Icons.Outlined.Schedule, formatHms(trip.durationMs))
@@ -665,6 +729,7 @@ private fun TripHistoryCard(trip: Trip, onClick: () -> Unit, onDelete: () -> Uni
             Icon(Icons.Outlined.DeleteOutline, contentDescription = "Удалить сессию", tint = ColorTextSecondary)
         }
     }
+    if (list) ListDivider()
 }
 
 @Composable

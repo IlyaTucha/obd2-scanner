@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.obd2monitor.ui.theme.ColorTextSecondary
+import com.obd2monitor.ui.theme.isListInterface
 
 /** Максимальная ширина контента: в горизонтали и на планшете карточки не
  *  растягиваются на весь экран, а стоят колонкой по центру. */
@@ -52,7 +53,7 @@ fun isWideLayout(): Boolean = LocalConfiguration.current.screenWidthDp >= 600
 @Composable
 fun ScreenColumn(
     modifier: Modifier = Modifier,
-    bottomPadding: Dp = BottomBarPadding,
+    bottomPadding: Dp = if (isListInterface) 12.dp else BottomBarPadding,
     spacing: Dp = 12.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {

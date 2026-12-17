@@ -1,5 +1,8 @@
 package com.obd2monitor.ui.screen.diagnostics
 
+import com.obd2monitor.ui.components.ListGroup
+import com.obd2monitor.ui.theme.isListInterface
+import com.obd2monitor.ui.theme.panelShape
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -56,6 +59,7 @@ import com.obd2monitor.domain.model.MonitorStatus
 import com.obd2monitor.ui.components.ScreenColumn
 import com.obd2monitor.ui.components.SectionHeader
 import com.obd2monitor.ui.screen.car.mutedTextFieldColors
+import com.obd2monitor.ui.theme.actionShape
 import com.obd2monitor.ui.theme.ColorCard
 import com.obd2monitor.ui.theme.ColorDialogScrim
 import com.obd2monitor.ui.theme.ColorError
@@ -99,6 +103,7 @@ fun DiagnosticsScreen(
 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
             Button(
+                shape = actionShape(),
                 onClick = viewModel::scan,
                 enabled = state.connected && !busy,
                 colors = ButtonDefaults.buttonColors(containerColor = ColorPrimary, contentColor = ColorOnPrimary),
@@ -111,6 +116,7 @@ fun DiagnosticsScreen(
                 } else Text("Проверить")
             }
             OutlinedButton(
+                shape = actionShape(),
                 onClick = { confirmClear = true },
                 enabled = state.connected && !busy,
                 modifier = Modifier.weight(1f).height(48.dp),
@@ -123,13 +129,15 @@ fun DiagnosticsScreen(
             SummaryCard(result.codes, result.monitorStatus)
             if (result.codes.isNotEmpty()) {
                 SectionHeader("Коды неисправностей")
-                result.codes.forEach { code ->
+                val codeRow: @Composable (DTCCode) -> Unit = { code ->
                     DTCCard(
                         code = code,
                         expanded = expanded[code.code] == true,
                         onToggle = { expanded[code.code] = expanded[code.code] != true },
                     )
                 }
+                if (isListInterface) ListGroup(result.codes, row = codeRow)
+                else result.codes.forEach { codeRow(it) }
             }
             result.freezeFrame?.let { FreezeFrameCard(it) }
             result.monitorStatus?.takeIf { it.monitors.isNotEmpty() }?.let { ReadinessCard(it) }
@@ -170,7 +178,7 @@ private fun Card(content: @Composable ColumnScope.() -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(panelShape())
             .background(ColorCard)
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -183,7 +191,7 @@ private fun InfoCard(icon: androidx.compose.ui.graphics.vector.ImageVector, colo
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(panelShape())
             .background(ColorCard)
             .padding(14.dp),
         verticalAlignment = Alignment.Top,
@@ -242,8 +250,7 @@ private fun DTCCard(code: DTCCode, expanded: Boolean, onToggle: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(ColorCard)
+            .then(if (isListInterface) Modifier else Modifier.clip(RoundedCornerShape(16.dp)).background(ColorCard))
             .clickable(onClick = onToggle)
             .padding(14.dp),
     ) {

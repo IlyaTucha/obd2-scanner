@@ -5,9 +5,12 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.obd2monitor.domain.model.InterfaceStyle
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -24,6 +27,7 @@ class UserPreferences @Inject constructor(
         val ANDROID_AUTO_FINISHED = booleanPreferencesKey("android_auto_finished")
         val GPS_TRIP_ID = stringPreferencesKey("gps_trip_id")
         val MANUAL_PAUSE_TRIP_ID = stringPreferencesKey("manual_pause_trip_id")
+        val INTERFACE_STYLE = stringPreferencesKey("interface_style")
     }
 
     val lastDeviceAddress: Flow<String?> = context.dataStore.data.map { it[Keys.LAST_DEVICE] }
@@ -38,6 +42,16 @@ class UserPreferences @Inject constructor(
     /** id поездки на ручной паузе — чтобы после перезапуска процесса она не закрылась
      *  автоматически через AUTO_FINISH_PAUSE_MS. */
     val manualPauseTripId: Flow<String?> = context.dataStore.data.map { it[Keys.MANUAL_PAUSE_TRIP_ID] }
+    val interfaceStyle: Flow<InterfaceStyle> = context.dataStore.data.map { values ->
+        InterfaceStyle.entries.firstOrNull { it.preferenceValue == values[Keys.INTERFACE_STYLE] }
+            ?: InterfaceStyle.TILES
+    }.catch { error ->
+        if (error is IOException) emit(InterfaceStyle.TILES) else throw error
+    }
+
+    suspend fun setInterfaceStyle(style: InterfaceStyle) = context.dataStore.edit {
+        it[Keys.INTERFACE_STYLE] = style.preferenceValue
+    }
 
     suspend fun setLastDevice(address: String) = context.dataStore.edit {
         it[Keys.LAST_DEVICE] = address
