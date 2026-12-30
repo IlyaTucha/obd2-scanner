@@ -60,6 +60,7 @@ fun YandexMapView(
     emptyText: String = "Маршрут появится после первых точек GPS",
     /** Красный маркер «машина была здесь»; камера переезжает к нему. */
     highlight: GeoPoint? = null,
+    longStops: List<GeoPoint> = emptyList(),
 ) {
     if (BuildConfig.YANDEX_API_KEY.isBlank() || points.isEmpty()) {
         Box(modifier.background(ColorCard).padding(16.dp), contentAlignment = Alignment.Center) {
@@ -128,6 +129,7 @@ fun YandexMapView(
         update = {
             mapView.visibility = if (shown) View.VISIBLE else View.INVISIBLE
             route.render(points)
+            route.renderStops(longStops)
             route.highlight(highlight)
         },
     )
@@ -153,6 +155,19 @@ private class RouteLayer(private val mapView: MapView) {
     private var cameraFitted = false
     private var marker: PlacemarkMapObject? = null
     private var highlighted: GeoPoint? = null
+
+    private val stopLayer = mapView.mapWindow.map.mapObjects.addCollection().apply { zIndex = 2f }
+    private val stopIcon by lazy { dot(com.obd2monitor.ui.theme.ColorLongStop.toArgb()) }
+    private var renderedStops = emptyList<GeoPoint>()
+
+    fun renderStops(points: List<GeoPoint>) {
+        if (points == renderedStops) return
+        stopLayer.clear()
+        points.forEach {
+            stopLayer.addPlacemark(Point(it.latitude, it.longitude)).setIcon(stopIcon, IconStyle())
+        }
+        renderedStops = points
+    }
 
     fun highlight(p: GeoPoint?) {
         if (p == highlighted) return
@@ -196,12 +211,14 @@ private class RouteLayer(private val mapView: MapView) {
         }
         val s = start ?: objects.addPlacemark(mk.first()).also {
             it.setIcon(dot(ColorSuccess.toArgb()), IconStyle())
+            it.zIndex = 3f
             start = it
         }
         s.geometry = mk.first()
         if (mk.size > 1) {
             val f = finish ?: objects.addPlacemark(mk.last()).also {
                 it.setIcon(dot(ColorPrimary.toArgb()), IconStyle())
+                it.zIndex = 3f
                 finish = it
             }
             f.geometry = mk.last()

@@ -248,6 +248,7 @@ fun TripParameterDetailScreen(
         MomentMapPanel(
             moment = moment,
             route = state.route,
+            longStops = state.longStops,
             location = state.locationAt(moment.timeMs),
             onClose = { mapMoment = null; chartResetTick++ },
             modifier = Modifier.align(Alignment.BottomCenter),
@@ -268,6 +269,7 @@ private data class MapMoment(val timeMs: Long, val value: String?)
 @Composable
 private fun MomentMapPanel(
     moment: MapMoment,
+    longStops: List<com.obd2monitor.domain.model.GeoPoint>,
     route: List<com.obd2monitor.domain.model.GeoPoint>,
     location: com.obd2monitor.domain.model.GeoPoint?,
     onClose: () -> Unit,
@@ -307,7 +309,7 @@ private fun MomentMapPanel(
                     .clip(panelShape(12.dp))
                     .background(Color.Black),
             ) {
-                YandexMapView(points = route, highlight = location, modifier = Modifier.fillMaxSize())
+                YandexMapView(points = route, longStops = longStops, highlight = location, modifier = Modifier.fillMaxSize())
             }
         }
     }

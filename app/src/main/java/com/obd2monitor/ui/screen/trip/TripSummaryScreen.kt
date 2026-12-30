@@ -148,9 +148,9 @@ fun TripSummaryScreen(
                         .background(ColorCard),
                 ) {
                     if (screenshotMode) {
-                        RoutePreview(points = state.routePoints, modifier = Modifier.fillMaxSize())
+                        RoutePreview(points = state.routePoints, longStops = state.longStops, modifier = Modifier.fillMaxSize())
                     } else {
-                        YandexMapView(points = state.routePoints, modifier = Modifier.fillMaxSize())
+                        YandexMapView(points = state.routePoints, longStops = state.longStops, modifier = Modifier.fillMaxSize())
                     }
                 }
             } else {
@@ -305,7 +305,7 @@ private fun ParameterRow(p: ParamSummary, onClick: () -> Unit) {
 }
 
 @Composable
-private fun RoutePreview(points: List<GeoPoint>, modifier: Modifier = Modifier) {
+private fun RoutePreview(points: List<GeoPoint>, longStops: List<GeoPoint>, modifier: Modifier = Modifier) {
     Canvas(modifier = modifier.background(ColorCard)) {
         if (points.isEmpty()) return@Canvas
         val minLat = points.minOf { it.latitude }
@@ -343,6 +343,11 @@ private fun RoutePreview(points: List<GeoPoint>, modifier: Modifier = Modifier) 
             if (index == 0) path.moveTo(px, py) else path.lineTo(px, py)
         }
         drawPath(path, ColorNeutral, style = Stroke(width = 6f))
+        longStops.forEach {
+            val center = androidx.compose.ui.geometry.Offset(x(it.longitude), y(it.latitude))
+            drawCircle(androidx.compose.ui.graphics.Color.White, 9f, center)
+            drawCircle(com.obd2monitor.ui.theme.ColorLongStop, 7f, center)
+        }
         val start = points.first()
         val finish = points.last()
         drawCircle(com.obd2monitor.ui.theme.ColorSuccess, radius = 9f, center = androidx.compose.ui.geometry.Offset(x(start.longitude), y(start.latitude)))

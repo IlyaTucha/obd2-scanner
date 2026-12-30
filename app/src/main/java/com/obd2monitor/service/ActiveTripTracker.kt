@@ -2,6 +2,7 @@ package com.obd2monitor.service
 
 import com.obd2monitor.data.obd.FuelCalculator
 import com.obd2monitor.data.obd.ReadingMetrics
+import com.obd2monitor.data.obd.LongStopTracker
 import com.obd2monitor.data.obd.TripMath
 import com.obd2monitor.domain.model.GeoPoint
 import com.obd2monitor.domain.model.OBDReading
@@ -30,6 +31,7 @@ data class LiveTripStats(
     val movingDistanceKm: Float = 0f,
     val fuelLiters: Float = 0f,
     /** Маршрут без «клубков» на стоянке (точки ближе MIN_MOVE_M отброшены). */
+    val longStops: List<GeoPoint> = emptyList(),
     val route: List<GeoPoint> = emptyList(),
     /** Ускорение по последним 5 замерам, м/с². */
     val accelMs2: Float = 0f,
@@ -67,6 +69,7 @@ class ActiveTripTracker @Inject constructor(
     private var prev: OBDReading? = null
     private var prevFuelRateLh = 0f
     private val recent = ArrayDeque<OBDReading>()
+    private var stops = LongStopTracker()
     private val route = ArrayList<GeoPoint>()
     private var routePublishedAt = 0L
 
@@ -99,12 +102,14 @@ class ActiveTripTracker @Inject constructor(
         prev = null
         prevFuelRateLh = 0f
         recent.clear()
+        stops = LongStopTracker()
         route.clear()
         routePublishedAt = 0L
         _stats.value = LiveTripStats()
     }
 
     private fun accumulate(r: OBDReading) {
+        stops.add(r)?.let { acc = acc.copy(longStops = acc.longStops + it) }
         val fuelRate = ReadingMetrics.fuelRateLh(r, profile)
         val p = prev
         if (p != null) {

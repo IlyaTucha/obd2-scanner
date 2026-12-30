@@ -1,11 +1,21 @@
 package com.obd2monitor
 
+import com.obd2monitor.data.obd.LongStopTracker
 import com.obd2monitor.data.obd.TripMath
 import com.obd2monitor.domain.model.OBDReading
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class TripMathTest {
+    @Test
+    fun `mark only once strictly after five minutes and exclude gaps`() {
+        fun sample(ms: Long) = r(ms, 0f).copy(latitude = 55.0, longitude = 37.0)
+        val fiveMinutes = (0L..300_000L step 30_000L).map(::sample)
+        assertEquals(0, LongStopTracker.points(fiveMinutes).size)
+        assertEquals(1, LongStopTracker.points(fiveMinutes + sample(300_001) + sample(310_000)).size)
+        assertEquals(0, LongStopTracker.points(fiveMinutes + sample(370_000)).size)
+    }
+
 
     private fun r(ts: Long, speed: Float) = OBDReading(
         tripId = "t", timestamp = ts, speedKmh = speed, rpm = 0f, coolantTempC = 0f,

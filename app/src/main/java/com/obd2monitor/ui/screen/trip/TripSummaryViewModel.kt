@@ -12,6 +12,7 @@ import com.obd2monitor.domain.repository.TripRepository
 import com.obd2monitor.domain.repository.VehicleProfileRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import com.obd2monitor.data.obd.ReadingMetrics
+import com.obd2monitor.data.obd.LongStopTracker
 import com.obd2monitor.data.obd.TripMath
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -104,6 +105,7 @@ fun paramStats(key: String, series: List<Float>, trip: Trip?, moving: List<Boole
 
 data class TripSummaryUiState(
     val trip: Trip? = null,
+    val longStops: List<GeoPoint> = emptyList(),
     val routePoints: List<GeoPoint> = emptyList(),
     val parameters: List<ParamSummary> = emptyList(),
     val loading: Boolean = true,
@@ -146,6 +148,7 @@ class TripSummaryViewModel @Inject constructor(
             } else null
             TripSummaryUiState(
                 trip = trip,
+                longStops = LongStopTracker.points(readings),
                 routePoints = points,
                 parameters = buildParameters(readings, accel, trip, profile),
                 loading = false,

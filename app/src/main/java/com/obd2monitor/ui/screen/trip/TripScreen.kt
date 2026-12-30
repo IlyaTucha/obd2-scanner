@@ -414,6 +414,7 @@ private fun RouteMap(state: TripUiState, modifier: Modifier) {
     Box(modifier.clip(panelShape(18.dp)).background(ColorCard)) {
         YandexMapView(
             points = state.stats.route,
+            longStops = state.stats.longStops,
             modifier = Modifier.fillMaxSize(),
         )
     }

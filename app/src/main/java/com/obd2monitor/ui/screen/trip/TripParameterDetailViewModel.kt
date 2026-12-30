@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.obd2monitor.data.obd.ReadingMetrics
+import com.obd2monitor.data.obd.LongStopTracker
 import com.obd2monitor.data.obd.TripMath
 import com.obd2monitor.domain.model.GeoPoint
 import com.obd2monitor.domain.model.VehicleProfile
@@ -32,6 +33,7 @@ data class TripParameterDetailUiState(
     val stops: List<TripMath.Stop> = emptyList(),
     val stats: List<Pair<String, String>>? = null,
     /** Маршрут поездки (по времени) — для карты «где это было». */
+    val longStops: List<GeoPoint> = emptyList(),
     val route: List<GeoPoint> = emptyList(),
 ) {
     /** Ближайшая по времени точка GPS к моменту [ms]; null — рядом координат нет. */
@@ -87,6 +89,7 @@ class TripParameterDetailViewModel @Inject constructor(
         _state.value = TripParameterDetailUiState(
             stops = stops,
             stats = if (metricKey == "stops") stopStats(stops) else null,
+            longStops = LongStopTracker.points(readings),
             route = readings.mapNotNull { r ->
                 val lat = r.latitude; val lon = r.longitude
                 if (lat != null && lon != null) GeoPoint(lat, lon, r.timestamp) else null

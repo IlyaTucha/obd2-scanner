@@ -10,6 +10,7 @@ val ColorCard = Color(0xFF1E1F24)            // (был тёмно-синий #1
 val ColorPrimary = Color(0xFFC8CCD4)         // (был красный #E94560) — светлый нейтрально-серый
 val ColorAccent = Color(0xFF8E96A6)          // (был голубой #00D4FF) — прохладный серый, чуть темнее Primary
 val ColorSuccess = Color(0xFF00E676)
+val ColorLongStop = Color(0xFFFF8800)
 val ColorWarning = Color(0xFFFFD600)
 val ColorError = Color(0xFFD49A4D)           // (был красный #FF5252) — тёплый янтарь
 val ColorTextPrimary = Color(0xFFFFFFFF)
