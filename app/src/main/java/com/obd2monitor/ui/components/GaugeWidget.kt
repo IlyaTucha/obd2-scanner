@@ -42,7 +42,7 @@ import com.obd2monitor.ui.theme.ColorTextSecondary
  */
 @Composable
 fun GaugeWidget(
-    value: Float,
+    value: Float?,
     minValue: Float,
     maxValue: Float,
     label: String,
@@ -55,7 +55,7 @@ fun GaugeWidget(
     onClick: (() -> Unit)? = null,
 ) {
     val maxDial = minOf(190.dp, (LocalConfiguration.current.screenHeightDp * 0.32f).dp)
-    val clamped = value.coerceIn(minValue, maxValue)
+    val clamped = (value ?: minValue).coerceIn(minValue, maxValue)
     val fraction = if (maxValue - minValue > 0f) (clamped - minValue) / (maxValue - minValue) else 0f
     val animFraction by animateFloatAsState(targetValue = fraction, label = "gauge")
 
@@ -128,7 +128,7 @@ fun GaugeWidget(
             // Число — строго в геометрическом центре Box. align(Center) ставит центр текста
             // на центр Box без учёта unit, как при Column-стэке (где центр посередине между ними).
             Text(
-                formatter(clamped),
+                value?.let(formatter) ?: "—",
                 modifier = Modifier.align(Alignment.Center),
                 style = MaterialTheme.typography.displaySmall,
                 color = ColorTextPrimary,

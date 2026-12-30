@@ -67,7 +67,7 @@ fun ConnectionBar(
     // состояниях статус слева уже всё говорит, вторая подпись была бы повтором.
     val details = if (status.state == ConnectionState.CONNECTED) {
         listOfNotNull(status.elmVersion?.takeIf { it.isNotBlank() } ?: "ELM327", status.protocol?.displayName)
-            .joinToString(" · ")
+            .joinToString(", ")
     } else null
     Row(
         modifier = modifier
@@ -89,8 +89,9 @@ fun ConnectionBar(
                 Spacer(Modifier.width(6.dp))
                 Text(label, style = MaterialTheme.typography.labelMedium, color = color)
                 if (details != null) {
+                    Spacer(Modifier.width(8.dp))
                     Text(
-                        "  ·  $details",
+                        details,
                         style = MaterialTheme.typography.bodySmall,
                         color = ColorTextSecondary,
                         maxLines = 1,

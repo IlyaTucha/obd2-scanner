@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -31,7 +32,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.AlertDialog
+import com.obd2monitor.ui.components.AppAlertDialog
+import com.obd2monitor.ui.components.PagedControls
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -57,8 +59,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.input.ImeAction
@@ -307,7 +307,7 @@ fun CarSection(viewModel: CarViewModel = hiltViewModel()) {
     }
 
     pendingImport?.let { res ->
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { pendingImport = null },
             containerColor = com.obd2monitor.ui.theme.ColorDialogScrim,
             title = { Text("Заменить данные?") },
@@ -390,10 +390,13 @@ private fun VehicleCard(
     ) {
         Text(profile?.name ?: "Профиль не выбран", style = MaterialTheme.typography.titleMedium)
         if (profile != null) {
-            InfoLine("Марка / модель", "${profile.make} ${profile.model}")
+            val model = "${profile.make} ${profile.model}".trim()
+            if (model.isNotBlank() && !profile.name.contains(model, ignoreCase = true)) {
+                InfoLine("Марка / модель", model)
+            }
             InfoLine("Год", profile.year.takeIf { it > 0 }?.toString() ?: "—")
             InfoLine("Двигатель", profile.engineType)
-            InfoLine("VIN", profile.vin.ifBlank { "— (тапни чтобы ввести)" })
+            InfoLine("VIN", profile.vin.ifBlank { "—" })
             InfoLine("Гос. номер", profile.licensePlate.ifBlank { "—" })
             InfoLine("Текущий пробег", if (currentOdoKm > 0) "$currentOdoKm км" else "—")
         }
@@ -402,7 +405,7 @@ private fun VehicleCard(
 
 @Composable
 private fun InfoLine(label: String, value: String) {
-    Row(Modifier.fillMaxWidth()) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(label, style = MaterialTheme.typography.bodySmall, color = ColorTextSecondary, modifier = Modifier.weight(1f))
         Text(value, style = MaterialTheme.typography.bodyMedium)
     }
@@ -432,13 +435,7 @@ private fun MileageCard(
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (entries.size < 2) {
-            Text(
-                "Добавь минимум 2 записи пробега чтобы увидеть график динамики.",
-                style = MaterialTheme.typography.bodySmall,
-                color = ColorTextSecondary,
-            )
-        } else {
+        if (entries.isNotEmpty()) {
             val sorted = entries.sortedBy { it.date }
             val series = sorted.map { it.odometerKm.toFloat() }
             // Подписи X-оси — формат «dd.MM» из даты записи. Полный «dd.MM.yyyy»
@@ -449,7 +446,7 @@ private fun MileageCard(
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .height(180.dp)
+                    .height(if (sorted.size == 1) 76.dp else 180.dp)
                     .padding(top = 4.dp),
             ) {
                 LineChart(
@@ -461,14 +458,16 @@ private fun MileageCard(
                     pointNotes = sorted.map { it.note },
                 )
             }
-            val deltaKm = (sorted.last().odometerKm - sorted.first().odometerKm).coerceAtLeast(0)
-            val days = ((sorted.last().date - sorted.first().date) / 86_400_000.0).coerceAtLeast(1.0)
-            val perDay = deltaKm / days
-            Text(
-                "Общее расстояние за период: $deltaKm км · ${"%.0f".format(perDay)} км/день в среднем",
-                style = MaterialTheme.typography.bodySmall,
-                color = ColorTextSecondary,
-            )
+            if (sorted.size > 1) {
+                val deltaKm = (sorted.last().odometerKm - sorted.first().odometerKm).coerceAtLeast(0)
+                val days = ((sorted.last().date - sorted.first().date) / 86_400_000.0).coerceAtLeast(1.0)
+                val perDay = deltaKm / days
+                Text(
+                    "За период $deltaKm км, в среднем ${"%.0f".format(perDay)} км в день",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = ColorTextSecondary,
+                )
+            }
         }
         val sortedDesc = entries.sortedByDescending { it.date }
         if (sortedDesc.size > 1) {
@@ -502,7 +501,12 @@ private fun MileageCard(
                     }
                 }
                 Text(
-                    dateFormat.format(Date(entry.date)) + if (entry.note.isNotBlank()) "  · ${entry.note}" else "",
+                    dateFormat.format(Date(entry.date)),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = ColorTextSecondary,
+                )
+                if (entry.note.isNotBlank()) Text(
+                    entry.note,
                     style = MaterialTheme.typography.labelSmall,
                     color = ColorTextSecondary,
                 )
@@ -511,11 +515,31 @@ private fun MileageCard(
         PagedControls(shown, entries.size, initial = 1, pageSize = LIST_PAGE, onShownChange = { shown = it })
         if (entries.isEmpty()) {
             Text(
-                "Нет записей. Тап по заголовку «Пробег» — чтобы добавить пробег на любую дату.",
+                "Добавьте показания одометра, чтобы отслеживать пробег.",
                 style = MaterialTheme.typography.bodySmall,
                 color = ColorTextSecondary,
             )
         }
+    }
+}
+
+@Composable
+private fun ExpenseDetails(exp: com.obd2monitor.domain.model.ExpenseEntry, showCategory: Boolean) {
+    val amount = "${"%,.0f".format(exp.amountRub).replace(',', ' ')} ₽"
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (showCategory) {
+            Text(exp.type.russianName, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        }
+        Text(amount, style = MaterialTheme.typography.bodyMedium)
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(dateFormat.format(Date(exp.date)), style = MaterialTheme.typography.labelSmall, color = ColorTextSecondary)
+        exp.odometerKm?.let {
+            Text("$it км", style = MaterialTheme.typography.labelSmall, color = ColorTextSecondary)
+        }
+    }
+    if (exp.description.isNotBlank()) {
+        Text(exp.description, style = MaterialTheme.typography.labelSmall, color = ColorTextSecondary)
     }
 }
 
@@ -543,47 +567,6 @@ private fun EditableRow(
 
 /** Сколько записей журнала подгружается за одно нажатие «Показать ещё». */
 private const val LIST_PAGE = 20
-
-/**
- * Постраничный показ длинного списка: «Показать ещё N» добавляет [pageSize] записей,
- * «Свернуть» возвращает к [initial]. Сотни записей не рисуются разом.
- */
-@Composable
-private fun PagedControls(
-    shown: Int,
-    total: Int,
-    initial: Int,
-    pageSize: Int,
-    onShownChange: (Int) -> Unit,
-) {
-    if (total <= initial) return
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        if (shown < total) {
-            val next = minOf(pageSize, total - shown)
-            Text(
-                if (next < total - shown) "Показать ещё $next из ${total - shown}" else "Показать оставшиеся $next",
-                modifier = Modifier
-                    .clip(panelShape(8.dp))
-                    .clickable { onShownChange(shown + next) }
-                    .padding(vertical = 6.dp, horizontal = 4.dp),
-                style = MaterialTheme.typography.labelMedium,
-                color = ColorNeutral,
-            )
-        }
-        Spacer(Modifier.weight(1f))
-        if (shown > initial) {
-            Text(
-                "Свернуть",
-                modifier = Modifier
-                    .clip(panelShape(8.dp))
-                    .clickable { onShownChange(initial) }
-                    .padding(vertical = 6.dp, horizontal = 4.dp),
-                style = MaterialTheme.typography.labelMedium,
-                color = ColorTextSecondary,
-            )
-        }
-    }
-}
 
 /** Маленький toggle-link: «Подробнее» ↔ «Свернуть». */
 @Composable
@@ -622,7 +605,7 @@ private fun MaintenanceCard(
     ) {
         if (statuses.isEmpty()) {
             Text(
-                "Добавь замены масел/фильтров — приложение будет следить когда менять следующий раз.",
+                "Добавьте запись об обслуживании, чтобы отслеживать срок следующей замены.",
                 style = MaterialTheme.typography.bodySmall,
                 color = ColorTextSecondary,
             )
@@ -673,20 +656,14 @@ private fun MaintenanceRow(
         Column(Modifier.weight(1f)) {
             Text(st.entry.type.russianName, style = MaterialTheme.typography.bodyMedium)
             Text(
-                "Замена ${st.entry.odometerKm} км (${dateFormat.format(Date(st.entry.date))}) · следующая ${st.entry.nextDueKm} км",
+                "Замена ${st.entry.odometerKm}\u00A0км (${dateFormat.format(Date(st.entry.date))})\nСледующая замена при ${st.entry.nextDueKm}\u00A0км",
                 style = MaterialTheme.typography.labelSmall,
                 color = ColorTextSecondary,
             )
-            Text(
-                buildAnnotatedString {
-                    append(statusText)
-                    withStyle(SpanStyle(color = ColorTextSecondary)) {
-                        append(" · проехали $drivenText")
-                    }
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = color,
-            )
+            Column {
+                Text("Пройдено $drivenText", style = MaterialTheme.typography.labelSmall, color = ColorTextSecondary)
+                Text(statusText, style = MaterialTheme.typography.labelSmall, color = color)
+            }
         }
     }
 }
@@ -751,23 +728,13 @@ private fun ExpensesCard(
         sortedExpenses.take(shown).forEachIndexed { index, exp ->
             if (isListInterface && index > 0) ListDivider()
             EditableRow(onClick = { onEdit(exp) }) {
-                Text(
-                    "${exp.type.russianName} · ${"%,.0f".format(exp.amountRub).replace(',', ' ')} ₽",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                val odoSuffix = exp.odometerKm?.let { "  · $it км" }.orEmpty()
-                Text(
-                    dateFormat.format(Date(exp.date)) + odoSuffix +
-                        if (exp.description.isNotBlank()) "\n${exp.description}" else "",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = ColorTextSecondary,
-                )
+                ExpenseDetails(exp, showCategory = true)
             }
         }
         PagedControls(shown, sortedExpenses.size, initial = 1, pageSize = LIST_PAGE, onShownChange = { shown = it })
         if (state.expenses.isEmpty()) {
             Text(
-                "Нет расходов. Тап по заголовку «Расходы» — чтобы добавить ТО, бензин, запчасти и т.д.",
+                "Добавьте расход на топливо, обслуживание или запчасти.",
                 style = MaterialTheme.typography.bodySmall,
                 color = ColorTextSecondary,
             )
@@ -869,7 +836,7 @@ private fun FuelEconomyCard(economy: com.obd2monitor.domain.model.FuelEconomy?) 
         }
         CardValue(
             "${lPer100(economy.overall.lPer100)} л/100 км",
-            "за всё время · ${"%.0f".format(economy.overall.liters)} л · ${economy.overall.km} км",
+            "за всё время",
             aside = obd,
         )
         Spacer(Modifier.height(4.dp))
@@ -886,12 +853,14 @@ private fun FuelEconomyCard(economy: com.obd2monitor.domain.model.FuelEconomy?) 
         var expanded by remember { mutableStateOf(false) }
         var tanksShown by remember { mutableIntStateOf(TANKS_PAGE) }
         if (expanded) {
+            InfoLine("Пробег", "${economy.overall.km} км")
+            InfoLine("Топливо", "${"%.0f".format(economy.overall.liters)} л")
             if (economy.tanks.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
                 Text("Полные баки", style = MaterialTheme.typography.labelLarge, color = ColorNeutral)
                 economy.tanks.asReversed().take(tanksShown).forEach { t ->
                     InfoLine(
-                        "${tankDates(t)} · ${t.span.km} км · ${"%.0f".format(t.span.liters)} л",
+                        "${tankDates(t)}\n${"%.0f".format(t.span.liters)} л на ${t.span.km} км",
                         "${lPer100(t.span.lPer100)} л/100 км",
                     )
                 }
@@ -966,14 +935,16 @@ private fun CategoryExpensesDialog(
     onEdit: (com.obd2monitor.domain.model.ExpenseEntry) -> Unit,
 ) {
     val total = expenses.sumOf { it.amountRub.toDouble() }.toFloat()
-    AlertDialog(
+    var shown by remember(type) { mutableIntStateOf(LIST_PAGE) }
+    val sorted = remember(expenses) { expenses.sortedByDescending { it.date } }
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = com.obd2monitor.ui.theme.ColorDialogScrim,
         title = {
             Column {
                 Text(type.russianName)
                 Text(
-                    "${"%,.0f".format(total).replace(',', ' ')} ₽ · ${expenses.size} записей",
+                    "${"%,.0f".format(total).replace(',', ' ')} ₽",
                     style = MaterialTheme.typography.labelMedium,
                     color = ColorTextSecondary,
                 )
@@ -994,21 +965,12 @@ private fun CategoryExpensesDialog(
                         color = ColorTextSecondary,
                     )
                 }
-                expenses.sortedByDescending { it.date }.forEach { exp ->
+                sorted.take(shown).forEach { exp ->
                     EditableRow(onClick = { onEdit(exp) }) {
-                        Text(
-                            "${"%,.0f".format(exp.amountRub).replace(',', ' ')} ₽",
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        val odoSuffix = exp.odometerKm?.let { "  · $it км" }.orEmpty()
-                        Text(
-                            dateFormat.format(Date(exp.date)) + odoSuffix +
-                                if (exp.description.isNotBlank()) "\n${exp.description}" else "",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = ColorTextSecondary,
-                        )
+                        ExpenseDetails(exp, showCategory = false)
                     }
                 }
+                PagedControls(shown, sorted.size, LIST_PAGE, LIST_PAGE) { shown = it }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Закрыть") } },
@@ -1143,7 +1105,7 @@ private fun VehicleEditDialog(
         appliedDecode.value = true
     }
 
-    AlertDialog(
+    if (!showCatalogPicker) AppAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = com.obd2monitor.ui.theme.ColorDialogScrim,
         title = { Text("Данные автомобиля") },
@@ -1164,7 +1126,6 @@ private fun VehicleEditDialog(
                     OutlinedTextField(
                         value = make,
                         onValueChange = { make = it.take(40) },
-                        placeholder = { PlaceholderText("Марка") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(
                             capitalization = KeyboardCapitalization.Words,
@@ -1178,7 +1139,6 @@ private fun VehicleEditDialog(
                     OutlinedTextField(
                         value = model,
                         onValueChange = { model = it.take(40) },
-                        placeholder = { PlaceholderText("Модель") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(
                             capitalization = KeyboardCapitalization.Words,
@@ -1374,6 +1334,18 @@ private fun VinDecodeResultCard(result: com.obd2monitor.data.vin.VinDecodeResult
     }
 }
 
+@Composable
+private fun ConfirmEntryDeletion(title: String, onCancel: () -> Unit, onDelete: () -> Unit) {
+    AppAlertDialog(
+        onDismissRequest = onCancel,
+        containerColor = com.obd2monitor.ui.theme.ColorDialogScrim,
+        title = { Text(title) },
+        text = { Text("Восстановить запись после удаления не получится.") },
+        dismissButton = { TextButton(onClick = onCancel) { Text("Отмена") } },
+        confirmButton = { TextButton(onClick = onDelete) { Text("Удалить", color = ColorError) } },
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MileageAddDialog(
@@ -1395,16 +1367,26 @@ private fun MileageAddDialog(
     val focusManager = LocalFocusManager.current
     val odoFocus = remember { FocusRequester() }
     val noteFocus = remember { FocusRequester() }
-    AlertDialog(
+    var confirmDelete by remember { mutableStateOf(false) }
+    if (confirmDelete && onDelete != null) {
+        ConfirmEntryDeletion("Удалить запись пробега?", { confirmDelete = false }, onDelete)
+        return
+    }
+    var pickingDate by remember { mutableStateOf(false) }
+    if (pickingDate) {
+        DatePicker(value = dateMs, onDismiss = { pickingDate = false }, onChange = { dateMs = it })
+        return
+    }
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = com.obd2monitor.ui.theme.ColorDialogScrim,
         title = { Text(if (editing == null) "Запись пробега" else "Изменить пробег") },
         text = {
             DialogBody {
                 FieldGroup(title = "Дата") {
-                    DateField(value = dateMs, onChange = { dateMs = it })
+                    DateField(dateMs) { pickingDate = true }
                 }
-                FieldGroup(title = "Пробег на одометре", hint = "число в километрах") {
+                FieldGroup(title = "Пробег, км") {
                     OutlinedTextField(
                         value = odoText,
                         onValueChange = { odoText = it.filter { ch -> ch.isDigit() }.take(7) },
@@ -1427,7 +1409,6 @@ private fun MileageAddDialog(
                     OutlinedTextField(
                         value = note,
                         onValueChange = { note = it.take(80) },
-                        placeholder = { PlaceholderText("Комментарий") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                         keyboardActions = KeyboardActions(
@@ -1449,13 +1430,13 @@ private fun MileageAddDialog(
         },
         dismissButton = {
             // В edit-режиме на месте «Отмены» рисуем две кнопки рядом:
-            // «Удалить» (warning-color) + «Отмена». В add-режиме — только
+            // «Удалить» + «Отмена». В add-режиме — только
             // «Отмена». Это даёт интуитивный путь удаления записи прямо
             // из ряда, без отдельного контекстного меню.
             Row {
                 if (onDelete != null) {
-                    TextButton(onClick = onDelete) {
-                        Text("Удалить", color = ColorWarning)
+                    TextButton(onClick = { confirmDelete = true }) {
+                        Text("Удалить", color = ColorNeutral)
                     }
                 }
                 TextButton(onClick = onDismiss) { Text("Отмена") }
@@ -1495,19 +1476,29 @@ private fun ExpenseAddDialog(
     val focusManager = LocalFocusManager.current
     val descriptionFocus = remember { FocusRequester() }
 
-    AlertDialog(
+    var confirmDelete by remember { mutableStateOf(false) }
+    if (confirmDelete && onDelete != null) {
+        ConfirmEntryDeletion("Удалить расход?", { confirmDelete = false }, onDelete)
+        return
+    }
+    var pickingDate by remember { mutableStateOf(false) }
+    if (pickingDate) {
+        DatePicker(value = dateMs, onDismiss = { pickingDate = false }, onChange = {
+            dateMs = it
+            if (!odoEdited) odoText = odometerOn(it)?.toString().orEmpty()
+        })
+        return
+    }
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = com.obd2monitor.ui.theme.ColorDialogScrim,
         title = { Text(if (editing == null) "Новый расход" else "Изменить расход") },
         text = {
             DialogBody {
                 FieldGroup(title = "Дата") {
-                    DateField(value = dateMs, onChange = {
-                        dateMs = it
-                        if (!odoEdited) odoText = odometerOn(it)?.toString().orEmpty()
-                    })
+                    DateField(dateMs) { pickingDate = true }
                 }
-                FieldGroup(title = "Пробег на одометре", optional = true) {
+                FieldGroup(title = "Пробег, км", optional = true) {
                     OutlinedTextField(
                         value = odoText,
                         onValueChange = {
@@ -1526,7 +1517,7 @@ private fun ExpenseAddDialog(
                     )
                     if (journalOdo != null && journalOdo.toString() != odoText) {
                         Text(
-                            "По журналу на эту дату: $journalOdo км · подставить",
+                            "Подставить $journalOdo км из журнала",
                             style = MaterialTheme.typography.labelSmall,
                             color = ColorAccent,
                             modifier = Modifier
@@ -1637,8 +1628,8 @@ private fun ExpenseAddDialog(
         dismissButton = {
             Row {
                 if (onDelete != null) {
-                    TextButton(onClick = onDelete) {
-                        Text("Удалить", color = ColorWarning)
+                    TextButton(onClick = { confirmDelete = true }) {
+                        Text("Удалить", color = ColorNeutral)
                     }
                 }
                 TextButton(onClick = onDismiss) { Text("Отмена") }
@@ -1670,16 +1661,26 @@ private fun MaintenanceAddDialog(
     val noteFocus = remember { FocusRequester() }
     val intervalFocus = remember { FocusRequester() }
 
-    AlertDialog(
+    var confirmDelete by remember { mutableStateOf(false) }
+    if (confirmDelete && onDelete != null) {
+        ConfirmEntryDeletion("Удалить запись обслуживания?", { confirmDelete = false }, onDelete)
+        return
+    }
+    var pickingDate by remember { mutableStateOf(false) }
+    if (pickingDate) {
+        DatePicker(value = dateMs, onDismiss = { pickingDate = false }, onChange = { dateMs = it })
+        return
+    }
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = com.obd2monitor.ui.theme.ColorDialogScrim,
         title = { Text(if (editing == null) "Запись обслуживания" else "Изменить обслуживание") },
         text = {
             DialogBody {
                 FieldGroup(title = "Дата замены") {
-                    DateField(value = dateMs, onChange = { dateMs = it })
+                    DateField(dateMs) { pickingDate = true }
                 }
-                FieldGroup(title = "Что менял") {
+                FieldGroup(title = "Вид обслуживания") {
                     ChipGrid(
                         options = MaintenanceType.values().toList(),
                         selected = type,
@@ -1711,7 +1712,7 @@ private fun MaintenanceAddDialog(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                FieldGroup(title = "Где делал / деталь / комментарий", optional = true) {
+                FieldGroup(title = "Комментарий", optional = true) {
                     OutlinedTextField(
                         value = note,
                         onValueChange = { note = it.take(120) },
@@ -1775,8 +1776,8 @@ private fun MaintenanceAddDialog(
         dismissButton = {
             Row {
                 if (onDelete != null) {
-                    TextButton(onClick = onDelete) {
-                        Text("Удалить", color = ColorWarning)
+                    TextButton(onClick = { confirmDelete = true }) {
+                        Text("Удалить", color = ColorNeutral)
                     }
                 }
                 TextButton(onClick = onDismiss) { Text("Отмена") }
@@ -1835,35 +1836,8 @@ private fun FieldGroup(
     }
 }
 
-/**
- * Поле даты: показываем текущее значение и при тапе открываем DatePickerDialog
- * штатного Android. Без своего лейбла — заголовок секции рендерит FieldGroup сверху.
- *
- * Реализация: OutlinedTextField сам поглощает pointer-события (фокус/курсор),
- * поэтому `.clickable` прямо на нём не срабатывает. Поверх кладём прозрачный
- * Box с matchParentSize().clickable — он перехватывает тапы первым и открывает
- * штатный DatePickerDialog. Из-за readOnly = true внутреннее поле не открывает
- * клавиатуру.
- */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DateField(value: Long, onChange: (Long) -> Unit) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val openPicker = {
-        val cal = java.util.Calendar.getInstance().apply { timeInMillis = value }
-        android.app.DatePickerDialog(
-            context,
-            { _, year, month, day ->
-                val c = java.util.Calendar.getInstance()
-                c.set(year, month, day, 12, 0, 0)
-                c.set(java.util.Calendar.MILLISECOND, 0)
-                onChange(c.timeInMillis)
-            },
-            cal.get(java.util.Calendar.YEAR),
-            cal.get(java.util.Calendar.MONTH),
-            cal.get(java.util.Calendar.DAY_OF_MONTH),
-        ).show()
-    }
+private fun DateField(value: Long, openPicker: () -> Unit) {
     Box(modifier = Modifier.fillMaxWidth()) {
         OutlinedTextField(
             value = dateFormat.format(Date(value)),
@@ -1886,6 +1860,33 @@ private fun DateField(value: Long, onChange: (Long) -> Unit) {
                     onClick = { openPicker() },
                 ),
         )
+    }
+}
+
+@Composable
+private fun DatePicker(value: Long, onDismiss: () -> Unit, onChange: (Long) -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    DisposableEffect(context, value) {
+        val cal = java.util.Calendar.getInstance().apply { timeInMillis = value }
+        val picker = android.app.DatePickerDialog(
+            context,
+            { _, year, month, day ->
+                val c = java.util.Calendar.getInstance()
+                c.set(year, month, day, 12, 0, 0)
+                c.set(java.util.Calendar.MILLISECOND, 0)
+                onChange(c.timeInMillis)
+                onDismiss()
+            },
+            cal.get(java.util.Calendar.YEAR),
+            cal.get(java.util.Calendar.MONTH),
+            cal.get(java.util.Calendar.DAY_OF_MONTH),
+        )
+        picker.setOnDismissListener { onDismiss() }
+        picker.show()
+        onDispose {
+            picker.setOnDismissListener(null)
+            picker.dismiss()
+        }
     }
 }
 

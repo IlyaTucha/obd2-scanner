@@ -31,4 +31,4 @@ fun NormLine(label: String, value: String, modifier: Modifier = Modifier) {
 /** Перенос строки — только между частями « · »: внутри части пробелы неразрывные,
  *  а после «/» стоит запрет переноса, чтобы «об/мин» не разрывалось. */
 private fun keepSegmentsWhole(value: String): String =
-    value.split(" · ").joinToString(" · ") { it.replace(' ', '\u00A0').replace("/", "/\u2060") }
+    value.split(" · ").joinToString("\n") { it.replace(' ', '\u00A0').replace("/", "/\u2060") }

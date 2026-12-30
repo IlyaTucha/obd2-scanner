@@ -1,12 +1,15 @@
 package com.obd2monitor.ui.screen.settings
 
 import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.ui.graphics.Color
 import com.obd2monitor.domain.model.InterfaceStyle
 import com.obd2monitor.ui.components.ListDivider
 import com.obd2monitor.ui.theme.LocalInterfaceStyle
+import com.obd2monitor.ui.theme.ActionPadding
 import com.obd2monitor.ui.theme.actionShape
 import com.obd2monitor.ui.theme.isListInterface
 import com.obd2monitor.ui.theme.panelShape
@@ -14,11 +17,18 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -33,9 +43,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import com.obd2monitor.ui.components.AppAlertDialog
+import com.obd2monitor.ui.components.PagedControls
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -116,7 +126,7 @@ fun SettingsScreen(
 
         CollapsibleCard(
             title = "Подключение",
-            subtitle = if (isConnected) "Подключено · ${conn.deviceAddress ?: ""}" else "Не подключено",
+            subtitle = if (isConnected) "Подключено ${conn.deviceAddress ?: ""}" else "Не подключено",
             expanded = connectionExpanded,
             onToggle = { connectionExpanded = !connectionExpanded },
         ) {
@@ -171,6 +181,7 @@ fun SettingsScreen(
             title = "Цена топлива",
             subtitle = if (fuelPrice > 0f) "%.2f ₽/л".format(fuelPrice).replace(",00", "") else "Не указана",
             expanded = fuelPriceExpanded,
+            editingSubtitle = true,
             onToggle = { fuelPriceExpanded = !fuelPriceExpanded },
         ) {
             FuelPriceSection(currentRub = fuelPrice, onSave = viewModel::setFuelPrice)
@@ -197,7 +208,7 @@ fun SettingsScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 private fun InterfaceSelector(onSelect: (InterfaceStyle) -> Unit) {
     val selected = LocalInterfaceStyle.current
-    val options = listOf(InterfaceStyle.TILES to "1 · Плиточный", InterfaceStyle.LIST to "2 · Списочный")
+    val options = listOf(InterfaceStyle.TILES to "Плиточный", InterfaceStyle.LIST to "Списочный")
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         SectionTitle("Интерфейс")
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
@@ -244,7 +255,7 @@ private fun BackupMenuHost(
     ) { uri -> if (uri != null) pendingFullImport = uri }
 
     if (showMenu) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = onDismissMenu,
             containerColor = com.obd2monitor.ui.theme.ColorDialogScrim,
             title = { Text("Резервная копия данных") },
@@ -276,7 +287,7 @@ private fun BackupMenuHost(
     // выбора файла через SAF, чтобы юзер видел: «да, я только что выбрал X,
     // и сейчас оно затрёт всё».
     pendingFullImport?.let { uri ->
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { pendingFullImport = null },
             containerColor = com.obd2monitor.ui.theme.ColorDialogScrim,
             title = { Text("Восстановить данные из файла?") },
@@ -313,6 +324,7 @@ private fun CollapsibleCard(
     subtitle: String?,
     expanded: Boolean,
     onToggle: () -> Unit,
+    editingSubtitle: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val list = isListInterface
@@ -334,7 +346,7 @@ private fun CollapsibleCard(
                     if (!subtitle.isNullOrBlank()) {
                         // Одна строка: свёрнутые карточки одной высоты независимо от длины текста.
                         Text(
-                            subtitle,
+                            if (editingSubtitle && expanded) "" else subtitle,
                             color = ColorTextSecondary,
                             style = MaterialTheme.typography.bodySmall,
                             maxLines = 1,
@@ -349,7 +361,12 @@ private fun CollapsibleCard(
                     modifier = Modifier.size(22.dp),
                 )
             }
-            AnimatedVisibility(visible = expanded) {
+            val anchor = if (editingSubtitle) Alignment.Top else Alignment.Bottom
+            AnimatedVisibility(
+                visible = expanded,
+                enter = fadeIn() + expandVertically(expandFrom = anchor),
+                exit = shrinkVertically(shrinkTowards = anchor) + fadeOut(),
+            ) {
                 Column(modifier = Modifier.padding(horizontal = 14.dp).padding(bottom = 14.dp)) {
                     content()
                 }
@@ -383,32 +400,28 @@ private fun ConnectionBody(
                 style = MaterialTheme.typography.bodyMedium,
             )
             // Отключение — крестиком в строке адаптера, здесь только обновление списка.
-            OutlinedButton(shape = actionShape(), onClick = onRefresh) { Text("Обновить") }
+            OutlinedButton(contentPadding = ActionPadding, shape = actionShape(), onClick = onRefresh) { Text("Обновить") }
         }
         Spacer(Modifier.height(8.dp))
         HorizontalDivider(color = ColorTextSecondary.copy(alpha = 0.2f))
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {
-            Column(Modifier.weight(1f)) {
-                Text("Подключаться автоматически", style = MaterialTheme.typography.bodyMedium)
-                Text(
-                    "При запуске приложения — к последнему подключённому OBD-адаптеру",
-                    color = ColorTextSecondary,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-            Switch(checked = autoConnect, onCheckedChange = onAutoConnectChange)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+                .toggleable(value = autoConnect, role = Role.Switch, onValueChange = onAutoConnectChange)
+                .padding(vertical = 8.dp),
+        ) {
+            Text("Автоподключение при запуске", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            Switch(checked = autoConnect, onCheckedChange = null)
         }
         HorizontalDivider(color = ColorTextSecondary.copy(alpha = 0.2f))
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {
-            Column(Modifier.weight(1f)) {
-                Text("Автоматическое подключение через Android Auto", style = MaterialTheme.typography.bodyMedium)
-                Text(
-                    "При подключении магнитолы — к последнему подключённому OBD-адаптеру",
-                    color = ColorTextSecondary,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-            Switch(checked = androidAutoConnect, onCheckedChange = onAndroidAutoConnectChange)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+                .toggleable(value = androidAutoConnect, role = Role.Switch, onValueChange = onAndroidAutoConnectChange)
+                .padding(vertical = 8.dp),
+        ) {
+            Text("Автоподключение через Android Auto", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            Switch(checked = androidAutoConnect, onCheckedChange = null)
         }
         HorizontalDivider(color = ColorTextSecondary.copy(alpha = 0.2f))
         if (devices.isEmpty()) {
@@ -514,7 +527,7 @@ private fun EcuSection(info: EcuInfo?, loading: Boolean, onRefresh: () -> Unit) 
                     color = ColorTextSecondary,
                     style = MaterialTheme.typography.bodySmall,
                 )
-                OutlinedButton(shape = actionShape(), onClick = onRefresh) { Text("Повторить") }
+                OutlinedButton(contentPadding = ActionPadding, shape = actionShape(), onClick = onRefresh) { Text("Повторить") }
             } else {
                 EcuRow("VIN", info.vin ?: "не передаётся")
                 EcuRow("Блок управления", info.ecuName ?: "не передаётся")
@@ -527,7 +540,7 @@ private fun EcuSection(info: EcuInfo?, loading: Boolean, onRefresh: () -> Unit) 
                     else "${info.supportedPids.size}: ${info.supportedPids.joinToString(", ")}",
                 )
                 Spacer(Modifier.height(4.dp))
-                OutlinedButton(shape = actionShape(), onClick = onRefresh) {
+                OutlinedButton(contentPadding = ActionPadding, shape = actionShape(), onClick = onRefresh) {
                     Text(if (loading) "Обновление…" else "Обновить")
                 }
             }
@@ -558,8 +571,15 @@ private fun VehicleProfilesBody(
     active: VehicleProfile?,
     onSelect: (String) -> Unit,
 ) {
+    val pageSize = 5
+    var shown by remember { mutableIntStateOf(pageSize) }
+    // Выбранный профиль остаётся видимым даже после сворачивания списка.
+    val visible = profiles.take(shown).toMutableList()
+    profiles.firstOrNull { it.id == active?.id }?.let { selected ->
+        if (selected !in visible) visible[visible.lastIndex] = selected
+    }
     Column(Modifier.selectableGroup()) {
-        profiles.forEach { p ->
+        visible.forEach { p ->
             val isActive = p.id == active?.id
             Row(
                 modifier = Modifier
@@ -573,22 +593,20 @@ private fun VehicleProfilesBody(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(p.name, style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        (if (isActive) "Активный · " else "") +
-                            "${p.engineType} · ${p.fuelType.russianName} · бак ${p.tankCapacity.toInt()}л",
+                        (if (isActive) "Активный профиль. " else "") +
+                            "${p.engineType}, ${p.fuelType.russianName}, бак ${p.tankCapacity.toInt()} л",
                         color = ColorTextSecondary,
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
             }
         }
+        PagedControls(shown, profiles.size, pageSize, pageSize) { shown = it }
     }
 }
 
 @Composable
 private fun FuelPriceSection(currentRub: Float, onSave: (Float) -> Unit) {
-    // Локальное состояние ввода — сохраняем по нажатию «Сохранить» или потере фокуса.
-    // Используем ремембер по ключу currentRub, чтобы при смене активного профиля
-    // поле перерисовалось с актуальной ценой.
     var text by remember(currentRub) {
         mutableStateOf(if (currentRub > 0f) "%.2f".format(currentRub).trimEnd('0').trimEnd('.', ',') else "")
     }
@@ -596,59 +614,40 @@ private fun FuelPriceSection(currentRub: Float, onSave: (Float) -> Unit) {
     val isValid = parsed != null && parsed >= 0f
     val isDirty = parsed != null && kotlin.math.abs(parsed - currentRub) > 0.001f
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            "Цена литра топлива для активного профиля. По ней считаются стоимость сессии и цена 100 км на «Главной».",
-            color = ColorTextSecondary,
-            style = MaterialTheme.typography.bodySmall,
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        OutlinedTextField(
+            value = text,
+            onValueChange = { newText ->
+                // Только цифры и одна точка/запятая; не больше 7 символов (например "999.99").
+                val filtered = newText.filter { it.isDigit() || it == '.' || it == ',' }
+                text = filtered.take(7)
+            },
+            label = { Text("₽/л", color = ColorTextSecondary) },
+            singleLine = true,
+            isError = text.isNotEmpty() && !isValid,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            // Единая палитра muted-полей — та же что и во всех диалогах
+            // секции «Авто» (см. mutedTextFieldColors в CarScreen.kt).
+            // Чтобы поля выглядели одинаково «приглушённо» по всему
+            // приложению, без отдельного стиля у настроек.
+            colors = mutedTextFieldColors(),
+            modifier = Modifier.widthIn(max = 128.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)).weight(1f, fill = false),
         )
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            OutlinedTextField(
-                value = text,
-                onValueChange = { newText ->
-                    // Только цифры и одна точка/запятая; не больше 6 символов (например "999.99").
-                    val filtered = newText.filter { it.isDigit() || it == '.' || it == ',' }
-                    text = filtered.take(7)
-                },
-                label = { Text("₽ за литр", color = ColorTextSecondary) },
-                singleLine = true,
-                isError = text.isNotEmpty() && !isValid,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                // Единая палитра muted-полей — та же что и во всех диалогах
-                // секции «Авто» (см. mutedTextFieldColors в CarScreen.kt).
-                // Чтобы поля выглядели одинаково «приглушённо» по всему
-                // приложению, без отдельного стиля у настроек.
-                colors = mutedTextFieldColors(),
-                modifier = Modifier.weight(1f),
-            )
-            Button(
-                shape = actionShape(),
-                onClick = { parsed?.let { onSave(it) } },
-                enabled = isValid && isDirty,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = ColorPrimary,
-                    contentColor = com.obd2monitor.ui.theme.ColorOnPrimary,
-                    disabledContainerColor = ColorCard,
-                    disabledContentColor = ColorTextSecondary,
-                ),
-            ) { Text("Сохранить") }
-        }
-        if (currentRub > 0f) {
-            Text(
-                "Сохранено: %.2f ₽/л".format(currentRub),
-                color = ColorTextSecondary,
-                style = MaterialTheme.typography.labelSmall,
-            )
-        } else {
-            Text(
-                "Цена не задана — карточки стоимости на «Главной» скрыты.",
-                color = ColorTextSecondary,
-                style = MaterialTheme.typography.labelSmall,
-            )
-        }
+        Button(
+            shape = actionShape(),
+            contentPadding = ActionPadding,
+            onClick = { parsed?.let { onSave(it) } },
+            enabled = isValid && isDirty,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = ColorPrimary,
+                contentColor = com.obd2monitor.ui.theme.ColorOnPrimary,
+                disabledContainerColor = ColorCard,
+                disabledContentColor = ColorTextSecondary,
+            ),
+        ) { Text("Сохранить") }
     }
 }
 

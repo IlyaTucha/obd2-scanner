@@ -3,6 +3,10 @@ package com.obd2monitor.ui.components
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -15,6 +19,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.DrawStyle
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -81,6 +89,17 @@ fun LineChart(
     /** Выбрана точка (индекс в [values]) или выделение снято (null). */
     onPointSelected: ((Int?) -> Unit)? = null,
 ) {
+    if (values.size < 2) {
+        Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            if (values.isEmpty()) {
+                Text("Нет данных", color = ColorTextSecondary)
+            } else {
+                Canvas(Modifier.fillMaxSize()) { drawChartMarker(color, 4.dp.toPx(), center) }
+                Text(valueFormatter(values.first()), Modifier.padding(bottom = 48.dp), color = color)
+            }
+        }
+        return
+    }
     val density = LocalDensity.current
     val labelPx = with(density) { 10.sp.toPx() }
     val tooltipTextPx = with(density) { 11.sp.toPx() }
@@ -319,7 +338,7 @@ fun LineChart(
         }
         if (dotRadius > 0f) {
             for (i in window.indices) {
-                drawCircle(
+                drawChartMarker(
                     color = color,
                     radius = dotRadius,
                     center = Offset(pointXs[i], pointYs[i]),
@@ -332,10 +351,9 @@ fun LineChart(
             val px = pointXs[selectedWindowIdx]
             val py = pointYs[selectedWindowIdx]
             val v = window[selectedWindowIdx]
-            // Выделяем точку крупным кругом + белой обводкой — отличается от
-            // обычных dots сразу даже на ярком сегменте.
-            drawCircle(color = color, radius = 5.dp.toPx(), center = Offset(px, py))
-            drawCircle(
+            // Выделяем выбранный замер белой обводкой.
+            drawChartMarker(color = color, radius = 5.dp.toPx(), center = Offset(px, py))
+            drawChartMarker(
                 color = Color.White, radius = 5.dp.toPx(),
                 center = Offset(px, py),
                 style = Stroke(width = 1.5.dp.toPx()),
@@ -360,7 +378,7 @@ fun LineChart(
                 labels != null && labels.size == values.size -> labels.getOrNull(originalIdx)
                 else -> null
             }
-            val text = if (xCaption != null) "${valueFormatter(v)} · $xCaption" else valueFormatter(v)
+            val text = if (xCaption != null) "${valueFormatter(v)}  ($xCaption)" else valueFormatter(v)
             val notes = pointNotes
             val note = if (notes != null && notes.size == values.size) {
                 notes.getOrNull(originalIdx)?.takeIf { it.isNotBlank() }
@@ -454,4 +472,18 @@ private fun fitText(text: String, paint: android.graphics.Paint, maxWidth: Float
     var end = text.length
     while (end > 0 && paint.measureText(text, 0, end) + paint.measureText("…") > maxWidth) end--
     return text.substring(0, end).trimEnd() + "…"
+}
+
+internal fun DrawScope.drawChartMarker(
+    color: Color,
+    radius: Float,
+    center: Offset,
+    style: DrawStyle = Fill,
+) {
+    drawRect(
+        color = color,
+        topLeft = Offset(center.x - radius, center.y - radius),
+        size = Size(radius * 2, radius * 2),
+        style = style,
+    )
 }

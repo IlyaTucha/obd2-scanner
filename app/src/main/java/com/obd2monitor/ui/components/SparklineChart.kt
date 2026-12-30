@@ -24,7 +24,10 @@ fun SparklineChart(
     color: Color = ColorAccent,
 ) {
     Canvas(modifier = modifier.height(32.dp)) {
-        if (values.size < 2) return@Canvas
+        if (values.size < 2) {
+            if (values.isNotEmpty()) drawChartMarker(color, 2.dp.toPx(), center)
+            return@Canvas
+        }
         val minV = values.min()
         val maxV = values.max()
         val range = (maxV - minV).takeIf { it > 0.001f } ?: 1f
@@ -72,7 +75,10 @@ fun CompactTrend(
     modifier: Modifier = Modifier,
 ) {
     Canvas(modifier = modifier.height(20.dp)) {
-        if (values.size < 2) return@Canvas
+        if (values.size < 2) {
+            if (values.isNotEmpty()) drawChartMarker(color, 2.dp.toPx(), center)
+            return@Canvas
+        }
         val minV = values.min()
         val maxV = values.max()
         val range = (maxV - minV).coerceAtLeast(0.001f)

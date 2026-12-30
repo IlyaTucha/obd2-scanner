@@ -85,7 +85,7 @@ fun DataCard(
                 )
             }
         }
-        if (history.size > 1) {
+        if (history.isNotEmpty()) {
             Spacer(Modifier.height(6.dp))
             SparklineChart(values = history, color = accent.copy(alpha = 0.7f), modifier = Modifier.fillMaxWidth())
         }

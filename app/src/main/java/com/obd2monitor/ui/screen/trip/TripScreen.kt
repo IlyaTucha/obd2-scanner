@@ -15,6 +15,10 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -39,17 +43,13 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.LocalGasStation
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.automirrored.outlined.RotateRight
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Speed
-import androidx.compose.material.icons.outlined.Pause
-import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material.icons.outlined.Thermostat
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material3.AlertDialog
+import com.obd2monitor.ui.components.AppAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -96,6 +96,7 @@ import com.obd2monitor.ui.components.isWideLayout
 import com.obd2monitor.ui.theme.isListInterface
 import com.obd2monitor.ui.theme.panelShape
 import com.obd2monitor.ui.components.mapHeight
+import com.obd2monitor.ui.theme.ActionPadding
 import com.obd2monitor.ui.theme.actionShape
 import com.obd2monitor.ui.theme.ColorCard
 import com.obd2monitor.ui.theme.ColorCardGray
@@ -176,7 +177,7 @@ fun TripActiveScreen(
     }
 
     if (confirmFinish) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { confirmFinish = false },
             containerColor = ColorDialogScrim,
             title = { Text("Завершить сессию?") },
@@ -272,25 +273,22 @@ private fun IdleCard(connection: ConnectionStatus, onStartGps: () -> Unit, onOpe
         } else {
             Text("Сессия не идёт", style = MaterialTheme.typography.titleMedium)
             Text(
-                "Запись начинается автоматически при подключении OBD-адаптера. " +
-                    "Без адаптера можно записать маршрут по GPS — пробег, скорость и время в пути.",
+                "Запись начнётся при подключении адаптера. Без него GPS запишет маршрут, скорость и время в пути.",
                 color = ColorTextSecondary,
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
             Button(
-                shape = actionShape(),
+                contentPadding = ActionPadding, shape = actionShape(),
                 onClick = onStartGps,
                 colors = ButtonDefaults.buttonColors(containerColor = ColorPrimary, contentColor = ColorOnPrimary),
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp),
             ) {
-                Icon(Icons.Outlined.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Запись по GPS")
+                Text("Запись по GPS", textAlign = TextAlign.Center)
             }
-            OutlinedButton(shape = actionShape(), onClick = onOpenSettings, modifier = Modifier.weight(1f)) {
-                Text("Подключить адаптер")
+            OutlinedButton(contentPadding = ActionPadding, shape = actionShape(), onClick = onOpenSettings, modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp)) {
+                Text("Подключить адаптер", textAlign = TextAlign.Center)
             }
         }
     }
@@ -345,7 +343,7 @@ private fun StatusCard(state: TripUiState, onFinish: () -> Unit, onPause: () -> 
         Spacer(Modifier.height(10.dp))
         Text(formatHms(state.durationMs), style = MaterialTheme.typography.displaySmall)
         Text(
-            if (state.pausedMs >= 1000L) "в пути · на паузе ${formatHms(state.pausedMs)}" else "в пути",
+            if (state.pausedMs >= 1000L) "в пути, на паузе ${formatHms(state.pausedMs)}" else "в пути",
             color = ColorTextSecondary,
             style = MaterialTheme.typography.labelMedium,
         )
@@ -362,20 +360,12 @@ private fun StatusCard(state: TripUiState, onFinish: () -> Unit, onPause: () -> 
             )
         }
         Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(shape = actionShape(), onClick = if (state.manualPause) onResume else onPause, modifier = Modifier.weight(1f)) {
-                Icon(
-                    if (state.manualPause) Icons.Outlined.PlayArrow else Icons.Outlined.Pause,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(if (state.manualPause) "Продолжить" else "Пауза")
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+            OutlinedButton(contentPadding = ActionPadding, shape = actionShape(), onClick = if (state.manualPause) onResume else onPause, modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp)) {
+                Text(if (state.manualPause) "Продолжить" else "Пауза", textAlign = TextAlign.Center)
             }
-            OutlinedButton(shape = actionShape(), onClick = onFinish, modifier = Modifier.weight(1f)) {
-                Icon(Icons.Outlined.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Завершить")
+            OutlinedButton(contentPadding = ActionPadding, shape = actionShape(), onClick = onFinish, modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp)) {
+                Text("Завершить", textAlign = TextAlign.Center)
             }
         }
     }
@@ -649,7 +639,7 @@ fun TripHistoryScreen(
     }
 
     pendingDelete?.let { trip ->
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { pendingDelete = null },
             containerColor = ColorDialogScrim,
             confirmButton = {
@@ -663,14 +653,14 @@ fun TripHistoryScreen(
             },
             title = { Text("Удалить сессию?") },
             text = {
-                val date = SimpleDateFormat("dd MMM yyyy · HH:mm", Locale.getDefault()).format(Date(trip.startTime))
+                val date = SimpleDateFormat("dd MMM yyyy HH:mm", Locale.getDefault()).format(Date(trip.startTime))
                 Text("$date, ${"%.1f".format(trip.distanceKm)} км. Восстановить сессию после удаления не получится.")
             },
         )
     }
 
     pendingImport?.let { uri ->
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { pendingImport = null },
             containerColor = ColorDialogScrim,
             title = { Text("Импортировать сессии?") },
@@ -691,9 +681,7 @@ fun TripHistoryScreen(
 @Composable
 private fun TripHistoryCard(trip: Trip, onClick: () -> Unit, onDelete: () -> Unit) {
     val list = isListInterface
-    val pattern = if (list) "HH:mm" else "dd MMM yyyy · HH:mm"
-    val date = SimpleDateFormat(pattern, Locale.getDefault()).format(Date(trip.startTime))
-    val dateWithNumber = trip.displayNumber?.let { "$date · №$it" } ?: date
+    val period = historyPeriod(trip.startTime, trip.endTime)
     Row(
         Modifier
             .fillMaxWidth()
@@ -703,13 +691,20 @@ private fun TripHistoryCard(trip: Trip, onClick: () -> Unit, onDelete: () -> Uni
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(
-                if (trip.isActive) "$dateWithNumber · идёт запись" else dateWithNumber,
-                style = MaterialTheme.typography.titleMedium,
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                trip.displayNumber?.let { Text("№$it", style = MaterialTheme.typography.titleMedium) }
+                Text(period, style = MaterialTheme.typography.titleMedium)
+            }
+            if (!list) {
+                val date = SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(trip.startTime))
+                Text(date, style = MaterialTheme.typography.bodySmall, color = ColorTextSecondary)
+            }
+            if (trip.isActive) {
+                Text("Идёт запись", style = MaterialTheme.typography.bodySmall)
+            }
             if (trip.pausedMs >= 1000L) {
                 Text(
-                    "В пути ${formatHms(trip.activeMs)} · на паузе ${formatHms(trip.pausedMs)}",
+                    "В пути ${formatHms(trip.activeMs)}, на паузе ${formatHms(trip.pausedMs)}",
                     color = ColorTextSecondary,
                     style = MaterialTheme.typography.labelSmall,
                 )
@@ -718,8 +713,11 @@ private fun TripHistoryCard(trip: Trip, onClick: () -> Unit, onDelete: () -> Uni
             if (list) {
                 val distance = "%.1f км".format(trip.distanceKm)
                 val fuel = trip.fuelUsedLiters.takeIf { it > 0f }?.let { "%.2f л".format(it) }
-                Text(listOfNotNull(distance, fuel, formatHms(trip.durationMs)).joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall, color = ColorTextSecondary)
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    listOfNotNull(distance, fuel, formatHms(trip.durationMs)).forEach {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = ColorTextSecondary)
+                    }
+                }
             } else Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 IconValue(Icons.Outlined.DirectionsCar, "%.1f км".format(trip.distanceKm))
                 if (trip.fuelUsedLiters > 0f) IconValue(Icons.Outlined.LocalGasStation, "%.2f л".format(trip.fuelUsedLiters))

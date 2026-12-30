@@ -26,11 +26,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Flag
-import androidx.compose.material3.AlertDialog
+import com.obd2monitor.ui.components.AppAlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -42,6 +44,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Path
@@ -105,13 +109,74 @@ fun TripSummaryScreen(
             }
             Icon(Icons.Filled.Flag, contentDescription = null, tint = ColorNeutral, modifier = Modifier.size(22.dp))
             Spacer(Modifier.width(8.dp))
-            Text("Отчёт сессии", style = MaterialTheme.typography.headlineSmall)
+            Text(trip?.displayNumber?.let { "Отчёт сессии №$it" } ?: "Отчёт сессии", modifier = Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+            if (state.trip != null && !screenshotMode) {
+                Box {
+                    var expanded by remember { mutableStateOf(false) }
+                    IconButton(onClick = { expanded = true }) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = "Действия с отчётом")
+                    }
+                    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Сохранить TXT") },
+                            onClick = {
+                                expanded = false
+                                scope.launch {
+                                    exportMessage = if (withContext(Dispatchers.IO) { saveTripTextReport(context, state) } != null) {
+                                        "Текстовый отчёт сохранён в Downloads/OBD2"
+                                    } else {
+                                        "Не удалось сохранить текстовый отчёт"
+                                    }
+                                }
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Сохранить скриншот") },
+                            onClick = {
+                                expanded = false
+                                scope.launch {
+                                    screenshotMode = true
+                                    // Yandex MapView рисуется через OpenGL-surface и в скриншот
+                                    // через view.draw(canvas) попадает чёрной (тайлы рендерятся
+                                    // на отдельном surface, не на canvas-окна). Поэтому на время
+                                    // скриншота переключаемся на RoutePreview — Canvas-полилинию,
+                                    // которая корректно сохраняется. Одного кадра
+                                    // (withFrameNanos { }) здесь мало: AndroidView не успевает
+                                    // убраться, и на скриншот попадает чёрный surface.
+                                    // 250 мс хватает чтобы:
+                                    //   1) Compose снёс AndroidView и положил RoutePreview;
+                                    //   2) Canvas нарисовал свой полилайн;
+                                    //   3) View дерево перерисовалось до начала захвата.
+                                    repeat(3) { withFrameNanos { } }
+                                    delay(250)
+                                    exportMessage = try {
+                                        if (saveTripScreenScreenshot(context, view, scrollState, state, captureBounds) != null) {
+                                            "Скриншот отчёта сохранён в Downloads/OBD2"
+                                        } else {
+                                            "Не удалось сохранить скриншот"
+                                        }
+                                    } finally {
+                                        screenshotMode = false
+                                    }
+                                }
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Удалить сессию") },
+                            onClick = { expanded = false; confirmDelete = true },
+                        )
+                    }
+                }
+            }
         }
 
-        if (state.loading) {
-            Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                Text("Загрузка…")
+        if (!screenshotMode) {
+            exportMessage?.let {
+                Text(it, Modifier.padding(horizontal = 16.dp), color = ColorTextSecondary, style = MaterialTheme.typography.bodySmall)
             }
+        }
+        if (state.loading) {
+            TripSummaryPlaceholder()
             return
         }
         if (trip == null) {
@@ -121,22 +186,27 @@ fun TripSummaryScreen(
             return
         }
 
-        val df = SimpleDateFormat("dd MMMM yyyy · HH:mm", Locale.getDefault())
+        val df = SimpleDateFormat("dd MMMM yyyy HH:mm", Locale.getDefault())
         val tf = SimpleDateFormat("HH:mm", Locale.getDefault())
         val period = "${df.format(Date(trip.startTime))} — ${trip.endTime?.let { tf.format(Date(it)) } ?: "сейчас"}"
-        val periodWithNumber = trip.displayNumber?.let { "$period · №$it" } ?: period
         // Подробная разбивка времени: «всего» = startTime → endTime, «на паузе» —
         // накоплено TripController'ом, «в пути» = всего − пауза. Без разбивки один
         // trip.durationMs (всего) вводил бы в заблуждение, если поездка долго стояла
         // на паузе из-за разрывов OBD.
-        val timeBreakdown = "Всего ${formatHms(trip.durationMs)} · в пути ${formatHms(trip.activeMs)} · на паузе ${formatHms(trip.pausedMs)}"
 
         Column(
             modifier = Modifier.widthIn(max = MaxContentWidth).fillMaxWidth().padding(horizontal = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(periodWithNumber, color = ColorTextSecondary, style = MaterialTheme.typography.bodyMedium)
-            Text(timeBreakdown, color = ColorTextSecondary, style = MaterialTheme.typography.bodySmall)
+            Text(period, color = ColorTextSecondary, style = MaterialTheme.typography.bodyMedium)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                listOf("Всего" to trip.durationMs, "В пути" to trip.activeMs, "На паузе" to trip.pausedMs).forEach { (label, ms) ->
+                    Column {
+                        Text(label, color = ColorTextSecondary, style = MaterialTheme.typography.bodySmall)
+                        Text(formatHms(ms), style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
 
             // Маршрут
             if (state.routePoints.isNotEmpty()) {
@@ -188,67 +258,12 @@ fun TripSummaryScreen(
             }
 
             Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedButton(
-                    shape = actionShape(),
-                    onClick = {
-                        scope.launch {
-                            exportMessage = if (withContext(Dispatchers.IO) { saveTripTextReport(context, state) } != null) {
-                                "Текстовый отчёт сохранён в Downloads/OBD2"
-                            } else {
-                                "Не удалось сохранить текстовый отчёт"
-                            }
-                        }
-                    },
-                    modifier = Modifier.weight(1f),
-                ) { Text("Экспорт TXT") }
-                OutlinedButton(
-                    shape = actionShape(),
-                    onClick = {
-                        scope.launch {
-                            screenshotMode = true
-                            // Yandex MapView рисуется через OpenGL-surface и в скриншот
-                            // через view.draw(canvas) попадает чёрной (тайлы рендерятся
-                            // на отдельном surface, не на canvas-окна). Поэтому на время
-                            // скриншота переключаемся на RoutePreview — Canvas-полилинию,
-                            // которая корректно сохраняется. Одного кадра
-                            // (withFrameNanos { }) здесь мало: AndroidView не успевает
-                            // убраться, и на скриншот попадает чёрный surface.
-                            // 250 мс хватает чтобы:
-                            //   1) Compose снёс AndroidView и положил RoutePreview;
-                            //   2) Canvas нарисовал свой полилайн;
-                            //   3) View дерево перерисовалось до начала захвата.
-                            repeat(3) { withFrameNanos { } }
-                            delay(250)
-                            exportMessage = try {
-                                if (saveTripScreenScreenshot(context, view, scrollState, state, captureBounds) != null) {
-                                    "Скриншот отчёта сохранён в Downloads/OBD2"
-                                } else {
-                                    "Не удалось сохранить скриншот"
-                                }
-                            } finally {
-                                screenshotMode = false
-                            }
-                        }
-                    },
-                    modifier = Modifier.weight(1f),
-                ) { Text("Скриншот") }
-            }
-            exportMessage?.let {
-                Text(it, color = ColorTextSecondary, style = MaterialTheme.typography.bodySmall)
-            }
-            Spacer(Modifier.height(8.dp))
-            OutlinedButton(
-                shape = actionShape(),
-                onClick = { confirmDelete = true },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("Удалить") }
             Spacer(Modifier.height(24.dp))
         }
     }
 
     if (confirmDelete) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { confirmDelete = false },
             containerColor = com.obd2monitor.ui.theme.ColorDialogScrim,
             title = { Text("Удалить сессию?") },
@@ -263,6 +278,23 @@ fun TripSummaryScreen(
                 TextButton(onClick = { confirmDelete = false }) { Text("Отмена") }
             },
         )
+    }
+}
+
+@Composable
+private fun TripSummaryPlaceholder() {
+    val block = Modifier.clip(panelShape()).background(ColorCard)
+    Column(
+        modifier = Modifier.widthIn(max = MaxContentWidth).fillMaxWidth().padding(horizontal = 14.dp)
+            .semantics { contentDescription = "Загрузка отчёта" },
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Spacer(Modifier.fillMaxWidth(0.65f).height(20.dp).then(block))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            repeat(3) { Spacer(Modifier.width(72.dp).height(36.dp).then(block)) }
+        }
+        Spacer(Modifier.fillMaxWidth().height(mapHeight(260.dp)).then(block))
+        Spacer(Modifier.fillMaxWidth().height(104.dp).then(block))
     }
 }
 

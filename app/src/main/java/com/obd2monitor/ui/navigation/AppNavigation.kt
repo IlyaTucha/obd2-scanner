@@ -312,7 +312,7 @@ private fun TabsContainer(
                         onOpenHistory = onOpenHistory,
                         onOpenSettings = { goToPage(PAGE_SETTINGS) },
                     )
-                    PAGE_DIAGNOSTICS -> DiagnosticsScreen()
+                    PAGE_DIAGNOSTICS -> DiagnosticsScreen(onOpenSettings = { goToPage(PAGE_SETTINGS) })
                     PAGE_SETTINGS -> SettingsScreen(
                         showBackupMenu = showBackupMenu,
                         onDismissBackupMenu = { showBackupMenu = false },

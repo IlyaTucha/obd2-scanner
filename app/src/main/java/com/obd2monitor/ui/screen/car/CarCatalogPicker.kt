@@ -4,7 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.AlertDialog
+import com.obd2monitor.ui.components.AppAlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -59,7 +59,7 @@ internal fun CarCatalogPickerDialog(
             catalog.engines(make!!, model!!, generation!!) else emptyList()
     }
 
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = ColorDialogScrim,
         title = { Text("Выбор из каталога") },
@@ -136,7 +136,7 @@ private fun engineLabel(entry: CatalogEntry): String {
     // потому что физические формулы (мощность через MAF, торк через power×9549/rpm)
     // считаются в SI. Конверсия 1 кВт = 1.35962 л.с.
     val hp = (entry.powerKw * 1.35962f).toInt()
-    return "${entry.engine} · $hp л.с."
+    return "${entry.engine} ($hp л.с.)"
 }
 
 /**

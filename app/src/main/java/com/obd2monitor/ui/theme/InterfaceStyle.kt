@@ -1,5 +1,6 @@
 package com.obd2monitor.ui.theme
 
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.runtime.Composable
@@ -21,3 +22,5 @@ fun panelShape(tileRadius: Dp = 16.dp): RoundedCornerShape =
 
 @Composable
 fun actionShape(): Shape = if (isListInterface) ListCornerShape else ButtonDefaults.shape
+
+val ActionPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)

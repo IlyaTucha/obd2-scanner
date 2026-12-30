@@ -287,10 +287,11 @@ private fun MomentMapPanel(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                listOfNotNull(tf.format(Date(moment.timeMs)), moment.value).joinToString(" · "),
+                tf.format(Date(moment.timeMs)),
                 style = MaterialTheme.typography.titleSmall,
                 modifier = Modifier.weight(1f),
             )
+            moment.value?.let { Text(it, style = MaterialTheme.typography.titleSmall) }
             IconButton(onClick = onClose, modifier = Modifier.size(32.dp)) {
                 Icon(Icons.Filled.Close, contentDescription = "Закрыть карту", tint = ColorTextSecondary)
             }

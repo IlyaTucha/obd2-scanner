@@ -24,10 +24,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Warning
-import androidx.compose.material3.AlertDialog
+import com.obd2monitor.ui.components.AppAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -59,6 +58,7 @@ import com.obd2monitor.domain.model.MonitorStatus
 import com.obd2monitor.ui.components.ScreenColumn
 import com.obd2monitor.ui.components.SectionHeader
 import com.obd2monitor.ui.screen.car.mutedTextFieldColors
+import com.obd2monitor.ui.theme.ActionPadding
 import com.obd2monitor.ui.theme.actionShape
 import com.obd2monitor.ui.theme.ColorCard
 import com.obd2monitor.ui.theme.ColorDialogScrim
@@ -74,6 +74,7 @@ import java.util.Locale
 
 @Composable
 fun DiagnosticsScreen(
+    onOpenSettings: () -> Unit,
     viewModel: DiagnosticsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -84,43 +85,42 @@ fun DiagnosticsScreen(
     ScreenColumn {
         Column {
             Text("Ошибки", style = MaterialTheme.typography.headlineSmall)
-            Text(
-                state.lastScanAt?.let { "Последняя проверка в ${SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(it))}" }
-                    ?: "Чтение кодов неисправностей блока управления двигателем",
-                color = ColorTextSecondary,
-                style = MaterialTheme.typography.bodySmall,
-            )
+            state.lastScanAt?.let {
+                val time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(it))
+                Text("Последняя проверка в $time", color = ColorTextSecondary, style = MaterialTheme.typography.bodySmall)
+            }
         }
 
         if (!state.connected) {
-            InfoCard(
-                icon = Icons.Outlined.Info,
-                color = ColorTextSecondary,
-                text = "Адаптер не подключён. Подключите его в настройках, чтобы прочитать или сбросить ошибки. " +
-                    "Расшифровать код можно и без адаптера — ниже.",
-            )
-        }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+            Text("Адаптер не подключён", color = ColorTextSecondary)
             Button(
-                shape = actionShape(),
-                onClick = viewModel::scan,
-                enabled = state.connected && !busy,
+                contentPadding = ActionPadding, shape = actionShape(),
+                onClick = onOpenSettings,
+                modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(containerColor = ColorPrimary, contentColor = ColorOnPrimary),
-                modifier = Modifier.weight(1f).height(48.dp),
-            ) {
-                if (state.isScanning) {
-                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = ColorOnPrimary)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Проверка…")
-                } else Text("Проверить")
+            ) { Text("Подключить адаптер") }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                Button(
+                    contentPadding = ActionPadding, shape = actionShape(),
+                    onClick = viewModel::scan,
+                    enabled = state.connected && !busy,
+                    colors = ButtonDefaults.buttonColors(containerColor = ColorPrimary, contentColor = ColorOnPrimary),
+                    modifier = Modifier.weight(1f).height(48.dp),
+                ) {
+                    if (state.isScanning) {
+                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = ColorOnPrimary)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Проверка…")
+                    } else Text("Проверить")
+                }
+                OutlinedButton(
+                    contentPadding = ActionPadding, shape = actionShape(),
+                    onClick = { confirmClear = true },
+                    enabled = state.connected && !busy,
+                    modifier = Modifier.weight(1f).height(48.dp),
+                ) { Text(if (state.isClearing) "Сброс…" else "Сбросить") }
             }
-            OutlinedButton(
-                shape = actionShape(),
-                onClick = { confirmClear = true },
-                enabled = state.connected && !busy,
-                modifier = Modifier.weight(1f).height(48.dp),
-            ) { Text(if (state.isClearing) "Сброс…" else "Сбросить") }
         }
         state.message?.let { Text(it, color = ColorWarning, style = MaterialTheme.typography.bodySmall) }
 
@@ -147,7 +147,7 @@ fun DiagnosticsScreen(
     }
 
     if (confirmClear) {
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { confirmClear = false },
             containerColor = ColorDialogScrim,
             title = { Text("Сбросить ошибки?") },
@@ -186,22 +186,6 @@ private fun Card(content: @Composable ColumnScope.() -> Unit) {
     )
 }
 
-@Composable
-private fun InfoCard(icon: androidx.compose.ui.graphics.vector.ImageVector, color: Color, text: String) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(panelShape())
-            .background(ColorCard)
-            .padding(14.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(10.dp))
-        Text(text, style = MaterialTheme.typography.bodyMedium, color = ColorTextSecondary)
-    }
-}
-
 /** Итог проверки: Check Engine и сколько кодов какого типа найдено. */
 @Composable
 private fun SummaryCard(codes: List<DTCCode>, monitor: MonitorStatus?) {
@@ -228,16 +212,16 @@ private fun SummaryCard(codes: List<DTCCode>, monitor: MonitorStatus?) {
             )
         }
         val byStatus = DTCStatus.values().mapNotNull { s -> codes.count { it.status == s }.takeIf { it > 0 }?.let { s to it } }
-        if (byStatus.isNotEmpty()) {
+        byStatus.forEach { (status, count) ->
             Text(
-                byStatus.joinToString(" · ") { (s, n) -> "${s.russianName.lowercase()}: $n" },
+                "${status.russianName}: $count",
                 color = ColorTextSecondary,
                 style = MaterialTheme.typography.bodySmall,
             )
         }
         Text(
-            "Проверяется блок управления двигателем и коробкой передач по стандарту OBD-II. " +
-                "Ошибки подушек безопасности, ABS и кузовных блоков доступны только в сервисных сканерах марки.",
+            "OBD-II проверяет двигатель и коробку передач. " +
+                "Ошибки подушек безопасности, ABS и кузовных блоков здесь не отображаются.",
             color = ColorTextSecondary,
             style = MaterialTheme.typography.bodySmall,
         )

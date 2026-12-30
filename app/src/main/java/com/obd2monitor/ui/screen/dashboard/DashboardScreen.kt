@@ -176,7 +176,7 @@ fun DashboardScreen(
 private fun TileMeters(state: DashboardUiState, onOpenDetail: (String) -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         GaugeWidget(
-            value = state.data.rpm?.toFloat() ?: 0f,
+            value = state.data.rpm?.toFloat(),
             minValue = 0f,
             maxValue = (state.activeProfile?.normalRpm?.last ?: 7000).toFloat(),
             label = "Обороты",
@@ -187,7 +187,7 @@ private fun TileMeters(state: DashboardUiState, onOpenDetail: (String) -> Unit) 
             onClick = { onOpenDetail("rpm") },
         )
         GaugeWidget(
-            value = state.data.speedKmh ?: 0f,
+            value = state.data.speedKmh,
             minValue = 0f,
             maxValue = 200f,
             label = "Скорость",
@@ -198,7 +198,7 @@ private fun TileMeters(state: DashboardUiState, onOpenDetail: (String) -> Unit) 
             onClick = { onOpenDetail("speed") },
         )
         GaugeWidget(
-            value = state.tripAvgConsumption ?: 0f,
+            value = state.tripAvgConsumption,
             minValue = 0f,
             maxValue = 20f,
             label = "Ср. расход",
@@ -378,6 +378,6 @@ private fun buildMetricGroups(state: DashboardUiState, list: Boolean): List<Pair
         "Топливо" to fuel.filterNot { it.key in trimKeys },
         "Топливные коррекции" to fuel.filter { it.key in trimKeys },
         "Динамика" to dynamics.filterNot { it.key in intakeKeys },
-        "Диагностика · пробег" to diagnostics,
+        "Диагностика и пробег" to diagnostics,
     )
 }
